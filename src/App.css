@@ -127,7 +127,8 @@ h1 {
   font-weight: 600;
   cursor: pointer;
 }
-.text-action:hover { text-decoration: underline; text-underline-offset: 3px; }
+.text-action:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.text-action:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ---------- Cuadrícula ---------- */
 
@@ -154,6 +155,7 @@ h1 {
 }
 
 .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.balance-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 h2 { font-family: var(--display); font-size: 16px; line-height: 1.2; letter-spacing: -0.2px; font-weight: 600; }
 .decorative-icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 50%; background: var(--raised); box-shadow: var(--edge-light); color: var(--violet); }
 
@@ -210,7 +212,6 @@ h2 { font-family: var(--display); font-size: 16px; line-height: 1.2; letter-spac
   text-shadow: 0 0 40px rgba(77, 224, 196, 0.45);
 }
 
-
 /* Regla: una marca por día, empezando hoy. Las marcas altas son vencimientos. */
 .ruler-block { margin-top: 16px; }
 .ruler {
@@ -254,10 +255,25 @@ h2 { font-family: var(--display); font-size: 16px; line-height: 1.2; letter-spac
 .ruler-next b { font-weight: 600; }
 .ruler-next span { color: var(--muted); }
 
-.balance-breakdown { display: flex; flex-wrap: wrap; gap: 12px 48px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-.balance-breakdown div { display: flex; flex-direction: column; }
+.balance-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px clamp(16px, 3vw, 48px);
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
 .breakdown-label { color: var(--muted); font-size: 13px; }
-.balance-breakdown strong { font-family: var(--display); font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.balance-breakdown dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.monthly-total-expenses dd { color: #ff8c95; }
+.monthly-total-incomes dd { color: #79e7a6; }
 
 /* ---------- Cuentas por pagar: un libro de filas ---------- */
 
@@ -386,9 +402,7 @@ h2 { font-family: var(--display); font-size: 16px; line-height: 1.2; letter-spac
 
 .month-label { color: var(--muted); font-size: 14px; }
 
-.small-spend-highlight { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.small-spend-highlight span { color: var(--muted); font-size: 14px; }
-.small-spend-highlight strong { font-family: var(--display); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.small-spend-highlight { color: var(--muted); font-size: 14px; }
 
 .category-list { display: grid; align-content: start; gap: 12px; min-height: 196px; margin: 12px 0 0; padding: 0; list-style: none; }
 .category-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 14px; }
@@ -426,6 +440,7 @@ h2 { font-family: var(--display); font-size: 16px; line-height: 1.2; letter-spac
 
 .source-empty-state { display: flex; min-height: 220px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 14px; }
 .dashboard-error { margin: 0 0 16px; padding: 10px 14px; border: 1px solid rgba(255, 155, 125, 0.3); border-radius: 12px; background: rgba(255, 155, 125, 0.1); color: var(--warm); font-size: 14px; }
+.dashboard-refresh { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 
 /* ---------- Ventana para agregar datos ---------- */
 
@@ -485,6 +500,7 @@ h2 { font-family: var(--display); font-size: 16px; line-height: 1.2; letter-spac
   .balance-card { padding: 22px 18px; }
   .page-actions { flex-wrap: wrap; }
   .balance-head { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .balance-breakdown { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .source-details { min-width: 0; }
   .tick-label { display: none; }
   .tick.today .tick-label { display: block; }

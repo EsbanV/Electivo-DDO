@@ -2,7 +2,7 @@
 
 Este diseño cubre el primer alcance de Saldo Claro: fuentes de dinero ingresadas manualmente, saldos observados, cuentas mensuales o puntuales y gastos rápidos por categoría.
 
-La migración SQL está en `supabase/migrations/202611080001_initial_schema.sql`. Es un archivo de proyecto; todavía no se ha aplicado a una instancia de Supabase.
+Las migraciones SQL del esquema y del resumen están en `supabase/migrations/`.
 
 ## Relaciones
 
@@ -31,6 +31,7 @@ erDiagram
 - **`expense_categories`**: categorías que pertenecen al usuario, como compras pequeñas, colación o transporte.
 - **`quick_presets`**: botones de captura rápida, por ejemplo “Chocolate” y “Bebida”, asociados a una categoría.
 - **`expenses`**: gasto registrado con monto, fecha, categoría y, opcionalmente, la fuente y el atajo utilizados. Conserva el texto del atajo en `label` aunque luego se cambie su nombre.
+- **`incomes`**: ingreso registrado con fuente, motivo, monto y fecha. El usuario sigue registrando el saldo actual en el historial de saldos.
 
 Los montos se guardan como pesos chilenos enteros (`numeric(14,0)`). No se guardan números de tarjeta, contraseñas bancarias ni conexiones a bancos.
 
@@ -44,7 +45,11 @@ Para un beneficio que no puede pagar cuentas, no se descuentan cuentas pendiente
 
 ## Repetición mensual
 
-Una regla mensual genera como máximo una ocurrencia por periodo mediante la función SQL `ensure_monthly_bill_occurrences`, que el dashboard llama al abrirse. Si el día configurado es 29, 30 o 31 y el mes no tiene ese día, la generación usa el último día del mes. Las cuentas pasadas se conservan como ocurrencias; la regla se puede desactivar para evitar meses futuros.
+Al abrir el resumen, `load_dashboard` genera las ocurrencias que faltan para las reglas activas hasta el fin del mes o de la ventana de 30 días, según cuál termine después. Cada regla genera como máximo una ocurrencia por mes. Si el día configurado es 29, 30 o 31 y el mes no tiene ese día, la generación usa el último día del mes.
+
+El saldo libre reserva las cuentas pendientes hasta ese mismo límite, incluidas las vencidas. El resumen también muestra las cuentas pagadas en la ventana y los pagos de cuentas vencidas que se hicieron durante el mes actual. Los gastos y el calendario del resumen se calculan según la zona horaria `America/Santiago`.
+
+Los totales mensuales se muestran por fuente. El total de gastos incluye los gastos rápidos y las cuentas cuya fecha de pago cae dentro del mes. El total de ingresos usa la fecha de registro del ingreso.
 
 ## Acceso y conservación
 

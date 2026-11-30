@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { BalancePanel } from '../components/BalancePanel'
 import { BillsPanel } from '../components/BillsPanel'
 import { DailySpendingGuide } from '../components/DailySpendingGuide'
@@ -6,38 +6,57 @@ import { Icon } from '../components/Icon'
 import { QuickExpensePanel } from '../components/QuickExpensePanel'
 import { SpendingSummary } from '../components/SpendingSummary'
 import {
+  addCalendarDays,
+  calendarDaysBetween,
   dateInputValue,
+  formatCLP,
   formatCurrentMonth,
+  formatShortDate,
   type Bill,
   type Expense,
   type ExpenseCategory,
   type MoneySource,
   type QuickExpensePreset,
 } from '../data'
+import { DemoBalanceDialog, type BalanceAction } from './DemoBalanceDialog'
+import { DemoDateControl } from './DemoDateControl'
+import { DemoMovementHistory, type DemoIncome } from './DemoMovementHistory'
 import '../App.css'
 import './DemoPage.css'
 
 // Fechas de vencimiento de ejemplo: cinco días repartidos entre hoy y el fin de este mes,
 // para que la demo muestre el mismo mes que el resto de la pantalla.
-function finDeMes() {
-  const hoy = new Date()
-  return new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0)
+function monthEnd(date: string) {
+  const end = new Date(date + 'T00:00:00Z')
+  end.setUTCMonth(end.getUTCMonth() + 1, 0)
+  return end.toISOString().slice(0, 10)
 }
 
 function sampleDates() {
-  const hoy = new Date()
-  const diasRestantes = finDeMes().getDate() - hoy.getDate()
-  return [1, 2, 3, 4, 5].map((numero) => {
-    const fecha = new Date()
-    fecha.setDate(hoy.getDate() + Math.round((diasRestantes * numero) / 5))
-    return dateInputValue(fecha)
-  })
+  const today = dateInputValue()
+  const daysRemaining = calendarDaysBetween(today, monthEnd(today))
+  return [1, 2, 3, 4, 5].map((part) => addCalendarDays(today, Math.round((daysRemaining * part) / 5)))
 }
 
-const sources: MoneySource[] = [
+function movementTimestamp(simulatedDate: string | null) {
+  const now = new Date()
+  if (simulatedDate) {
+    const [year, month, day] = simulatedDate.split('-').map(Number)
+    now.setFullYear(year, month - 1, day)
+  }
+  return now.toISOString()
+}
+
+const initialSources: MoneySource[] = [
   { id: 'demo-bank', name: 'Cuenta principal', kind: 'bank', balance: 128000, canPayBills: true },
-  { id: 'demo-benefit', name: 'Beneficio alimentación', kind: 'benefit', balance: 36500, canPayBills: false, restriction: 'Solo alimentación' },
+  { id: 'demo-benefit', name: 'Beneficio alimentación', kind: 'benefit', balance: 47_000, canPayBills: false, restriction: 'Solo alimentación' },
 ]
+
+type DemoBill = Bill & { paidAt?: string }
+type DemoSource = MoneySource & { registeredBalance?: number }
+type DemoData = { sources: DemoSource[]; bills: DemoBill[]; expenses: Expense[]; incomes: DemoIncome[] }
+
+const paidBillCategory = { id: 'demo-paid-bills', name: 'Cuentas pagadas', sortOrder: 6 }
 
 const categories: ExpenseCategory[] = [
   { id: 'demo-small', name: 'Compras pequeñas', sortOrder: 0 },
@@ -56,7 +75,7 @@ const presets: QuickExpensePreset[] = [
   { id: 'demo-other-expense', label: 'Otro gasto', categoryId: 'demo-other', categoryName: 'Otros' },
 ]
 
-function initialBills(): Bill[] {
+function initialBills(): DemoBill[] {
   const [cellphoneDate, electricityDate, internetDate, streamingDate, gymDate] = sampleDates()
   return [
     { id: 'demo-cellphone', name: 'Plan de celular', amount: 14990, dueDate: cellphoneDate, paid: false, sourceId: 'demo-bank', frequency: 'monthly' },
@@ -80,24 +99,144 @@ function initialExpenses(): Expense[] {
   ]
 }
 
+function initialDemoData(): DemoData {
+  const expenses = initialExpenses()
+  const sources = initialSources.map((source) => {
+    if (source.kind !== 'benefit') return source
+    const spent = expenses
+      .filter((expense) => expense.sourceId === source.id)
+      .reduce((sum, expense) => sum + expense.amount, 0)
+    return { ...source, registeredBalance: source.balance, balance: source.balance - spent }
+  })
+  return { sources, bills: initialBills(), expenses, incomes: [] }
+}
+
+function updateSourceBalance(sources: DemoSource[], sourceId: string, update: (balance: number) => number) {
+  return sources.map((source) => source.id === sourceId ? { ...source, balance: update(source.balance) } : source)
+}
+
 export function DemoPage() {
   const [selectedSourceIndex, setSelectedSourceIndex] = useState(0)
-  const [bills, setBills] = useState(initialBills)
-  const [expenses, setExpenses] = useState(initialExpenses)
+  const [data, setData] = useState(initialDemoData)
+  const [balanceAction, setBalanceAction] = useState<BalanceAction | null>(null)
+  const balanceTrigger = useRef<HTMLButtonElement>(null)
   const [message, setMessage] = useState('')
   const [resetCounter, setResetCounter] = useState(0)
-  const selectedSource = sources[selectedSourceIndex]
-  const sourceBills = bills.filter((bill) => bill.sourceId === selectedSource.id)
-  const reserved = selectedSource.kind === 'bank'
-    ? sourceBills.filter((bill) => !bill.paid).reduce((sum, bill) => sum + bill.amount, 0)
-    : 0
+  const [simulatedDate, setSimulatedDate] = useState<string | null>(null)
+  const selectedSource = data.sources[selectedSourceIndex]
+  const sourceId = selectedSource.id
+  const sourceBills = data.bills.filter((bill) => bill.sourceId === sourceId)
+  const reserved = sourceBills.filter((bill) => !bill.paid).reduce((sum, bill) => sum + bill.amount, 0)
+  const today = simulatedDate ?? dateInputValue()
+  const currentMonth = today.slice(0, 7)
+  const paidBills = sourceBills.flatMap((bill): Expense[] => {
+    if (!bill.paidAt) return []
+    return [{
+      id: bill.id, label: bill.name, amount: bill.amount, categoryId: paidBillCategory.id,
+      sourceId, occurredAt: bill.paidAt,
+    }]
+  })
+  const isThisMonth = (occurredAt: string) => dateInputValue(new Date(occurredAt)).startsWith(currentMonth)
+  const sourceExpenses = data.expenses.filter((expense) => expense.sourceId === sourceId)
+  const sourceIncomes = data.incomes.filter((income) => income.sourceId === sourceId)
+  const monthExpenses = sourceExpenses.filter((expense) => isThisMonth(expense.occurredAt))
+  const incomeTotal = sourceIncomes.filter((income) => isThisMonth(income.occurredAt)).reduce((sum, income) => sum + income.amount, 0)
+  const paidBillTotal = paidBills.filter((expense) => isThisMonth(expense.occurredAt)).reduce((sum, expense) => sum + expense.amount, 0)
+  const expenseTotal = monthExpenses.reduce((sum, expense) => sum + expense.amount, paidBillTotal)
+  const panelKey = `${sourceId}-${resetCounter}`
+
+  function switchSource(direction: number) {
+    setSelectedSourceIndex((index) => (index + direction + data.sources.length) % data.sources.length)
+    setMessage('')
+  }
 
   function resetDemo() {
     setSelectedSourceIndex(0)
-    setBills(initialBills())
-    setExpenses(initialExpenses())
+    setSimulatedDate(null)
+    setData(initialDemoData())
     setResetCounter((count) => count + 1)
     setMessage('Demo restablecida. Puedes volver a explorarla.')
+  }
+
+  function changeDemoDate(date: string | null) {
+    setSimulatedDate(date)
+    setMessage(date ? 'Fecha de la demo cambiada al ' + formatShortDate(date) + '.' : 'La demo vuelve a usar la fecha de hoy.')
+  }
+
+  function openBalance(action: BalanceAction, trigger: HTMLButtonElement) {
+    balanceTrigger.current = trigger
+    setBalanceAction(action)
+  }
+
+  function closeBalance() {
+    setBalanceAction(null)
+    balanceTrigger.current?.focus()
+  }
+
+  function confirmBalance(amount: number, label: string) {
+    if (balanceAction === 'adjust') {
+      setData((current) => ({
+        ...current,
+        sources: current.sources.map((source) => {
+          if (source.id !== sourceId) return source
+          if (source.kind === 'benefit') return { ...source, balance: amount, registeredBalance: amount }
+          return { ...source, balance: amount }
+        }),
+      }))
+      setMessage('Saldo ajustado a ' + formatCLP(amount) + '.')
+      return
+    }
+    const occurredAt = movementTimestamp(simulatedDate)
+    setData((current) => ({
+      ...current,
+      sources: updateSourceBalance(current.sources, sourceId, (balance) => balance + amount),
+      incomes: [{ id: `demo-income-${current.incomes.length}`, sourceId, label, amount, occurredAt }, ...current.incomes],
+    }))
+    setMessage('Ingreso registrado en ' + selectedSource.name + ' por ' + formatCLP(amount) + '.')
+  }
+
+  function addBill() {
+    const dueDate = monthEnd(today)
+    setData((current) => ({
+      ...current,
+      bills: [...current.bills, {
+        id: `demo-new-bill-${current.bills.length}`, name: 'Cuenta de ejemplo', amount: 9900,
+        dueDate, paid: false, sourceId, frequency: 'once',
+      }],
+    }))
+    setMessage('Agregamos una cuenta de ejemplo solo a esta demo.')
+  }
+
+  function toggleBillPaid(id: string) {
+    const bill = sourceBills.find((item) => item.id === id)
+    if (!bill) return
+    const delta = bill.paid ? bill.amount : -bill.amount
+    if (!Number.isSafeInteger(selectedSource.balance + delta)) {
+      setMessage('Ajusta el saldo antes de cambiar el estado de la cuenta.')
+      return
+    }
+    const paidAt = bill.paid ? undefined : movementTimestamp(simulatedDate)
+    setData((current) => ({
+      ...current,
+      sources: updateSourceBalance(current.sources, sourceId, (balance) => balance + delta),
+      bills: current.bills.map((item) => item.id === id ? { ...item, paid: !bill.paid, paidAt } : item),
+    }))
+    setMessage(bill.paid
+      ? 'Pago deshecho. La cuenta vuelve a estar pendiente.'
+      : 'Pago registrado. El monto se descontó del saldo y se agregó a los gastos del mes.')
+  }
+
+  async function addExpense({ label, amount, categoryId }: { label: string; amount: number; categoryId: string }) {
+    if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(selectedSource.balance - amount)) {
+      throw new Error('Ingresa un monto válido en pesos enteros.')
+    }
+    const occurredAt = movementTimestamp(simulatedDate)
+    setData((current) => ({
+      ...current,
+      sources: updateSourceBalance(current.sources, sourceId, (balance) => balance - amount),
+      expenses: [{ id: `demo-new-expense-${current.expenses.length}`, label, amount, categoryId, sourceId, occurredAt }, ...current.expenses],
+    }))
+    setMessage('Gasto registrado en ' + selectedSource.name + ' por ' + formatCLP(amount) + '.')
   }
 
   return (
@@ -121,7 +260,11 @@ export function DemoPage() {
           <div>
             <h1 id="demo-title">Tu plata, con más claridad.</h1>
           </div>
-          <button className="button button-quiet demo-reset" type="button" onClick={resetDemo}>Restablecer demo</button>
+          <div className="page-actions">
+            <a className="button button-secondary" href="#detalle-movimientos">Ver movimientos</a>
+            <DemoDateControl today={today} simulated={simulatedDate !== null} onChange={changeDemoDate} />
+            <button className="button button-quiet demo-reset" type="button" onClick={resetDemo}>Restablecer demo</button>
+          </div>
         </section>
 
         <div className="demo-notice" role="note">
@@ -135,63 +278,67 @@ export function DemoPage() {
             source={selectedSource}
             bills={sourceBills}
             index={selectedSourceIndex}
-            total={sources.length}
+            total={data.sources.length}
             reserved={reserved}
-            onPrevious={() => setSelectedSourceIndex((index) => (index - 1 + sources.length) % sources.length)}
-            onNext={() => setSelectedSourceIndex((index) => (index + 1) % sources.length)}
-          />
+            registeredBalance={selectedSource.registeredBalance}
+            expenseTotal={expenseTotal}
+            incomeTotal={incomeTotal}
+            today={today}
+            onPrevious={() => switchSource(-1)}
+            onNext={() => switchSource(1)}
+          >
+            <div className="balance-actions">
+              <button className="button button-quiet" type="button" onClick={(event) => openBalance('adjust', event.currentTarget)}>
+                <Icon name="wallet" size={16} /> Ajustar saldo
+              </button>
+              <button className="button button-secondary" type="button" onClick={(event) => openBalance('income', event.currentTarget)}>
+                <Icon name="plus" size={16} /> Registrar ingreso
+              </button>
+            </div>
+          </BalancePanel>
           <BillsPanel
-            key={selectedSource.id}
-            bills={bills}
+            key={`bills-${panelKey}`}
+            bills={sourceBills}
             source={selectedSource}
-            monthLabel={formatCurrentMonth()}
-            onAdd={() => {
-              const due = finDeMes()
-              setBills((current) => [...current, {
-                id: `demo-bill-${Date.now()}`,
-                name: 'Cuenta de ejemplo',
-                amount: 9900,
-                dueDate: dateInputValue(due),
-                paid: false,
-                sourceId: selectedSource.id,
-                frequency: 'once',
-              }])
-              setMessage('Agregamos una cuenta de ejemplo solo a esta demo.')
-            }}
-            onTogglePaid={(id) => setBills((current) => current.map((bill) => bill.id === id ? { ...bill, paid: !bill.paid } : bill))}
+            today={today}
+            onAdd={addBill}
+            onTogglePaid={toggleBillPaid}
           />
           <DailySpendingGuide
             source={selectedSource}
-            available={selectedSource.kind === 'bank' ? selectedSource.balance - reserved : selectedSource.balance}
+            today={today}
+            available={selectedSource.balance - reserved}
           />
           <QuickExpensePanel
-            key={resetCounter}
+            key={`quick-expense-${panelKey}`}
             presets={presets}
-            onAdd={async ({ label, amount, categoryId }) => {
-              setExpenses((current) => [{
-                id: `demo-expense-${Date.now()}`,
-                label,
-                amount,
-                categoryId,
-                sourceId: selectedSource.id,
-                occurredAt: new Date().toISOString(),
-              }, ...current])
-              setMessage('Gasto agregado a la vista de muestra; no se guardó en una cuenta.')
-            }}
+            onAdd={addExpense}
           />
           <SpendingSummary
-            key={selectedSource.id}
-            expenses={expenses.filter((expense) => expense.sourceId === selectedSource.id)}
+            key={`summary-${panelKey}`}
+            expenses={monthExpenses}
             categories={categories}
-            monthLabel={selectedSource.name + ' · ' + formatCurrentMonth()}
+            monthLabel={selectedSource.name + ' · ' + formatCurrentMonth(today)}
+            paidBillTotal={paidBillTotal}
           />
         </div>
+
+        <DemoMovementHistory
+          key={panelKey}
+          sourceName={selectedSource.name}
+          expenses={[...sourceExpenses, ...paidBills]}
+          incomes={sourceIncomes}
+          categories={[...categories, paidBillCategory]}
+        />
 
         <footer className="page-footer demo-footer">
           <span className="footer-lock" aria-hidden="true">●</span>
           Valores de ejemplo. No representan información financiera real.
         </footer>
       </main>
+      {balanceAction && (
+        <DemoBalanceDialog action={balanceAction} source={selectedSource} onConfirm={confirmBalance} onClose={closeBalance} />
+      )}
     </div>
   )
 }

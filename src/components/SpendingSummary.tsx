@@ -8,10 +8,11 @@ import { InfoTip } from './InfoTip'
 const CATEGORIAS_POR_PAGINA = 4
 const colors = ['aqua', 'sky', 'violet', 'coral', 'cyan', 'orchid']
 
-export function SpendingSummary({ expenses, categories, monthLabel }: {
+export function SpendingSummary({ expenses, categories, monthLabel, paidBillTotal = 0 }: {
   expenses: Expense[]
   categories: ExpenseCategory[]
   monthLabel: string
+  paidBillTotal?: number
 }) {
   const totals = categories.map((category, index) => ({
     id: category.id,
@@ -21,6 +22,9 @@ export function SpendingSummary({ expenses, categories, monthLabel }: {
       .filter((expense) => expense.categoryId === category.id)
       .reduce((sum, expense) => sum + expense.amount, 0),
   }))
+  if (paidBillTotal > 0) {
+    totals.push({ id: 'paid-bills', label: 'Cuentas pagadas', color: 'coral', total: paidBillTotal })
+  }
   const [pagina, setPagina] = useState(0)
   const total = totals.reduce((sum, category) => sum + category.total, 0)
   const smallPurchases = totals.find((category) => category.label === 'Compras pequeñas')?.total ?? 0
@@ -41,10 +45,7 @@ export function SpendingSummary({ expenses, categories, monthLabel }: {
         <span className="month-label">{monthLabel}</span>
       </div>
 
-      <div className="small-spend-highlight">
-        <strong>{formatCLP(total)}</strong>
-        <span>gastado este mes, {formatCLP(smallPurchases)} en compras pequeñas</span>
-      </div>
+      <p className="small-spend-highlight">{formatCLP(smallPurchases)} en compras pequeñas</p>
 
       <ul className="category-list">
         {categoriasDePagina.map((category) => (

@@ -2,11 +2,13 @@ import type { Bill, Expense, ExpenseCategory, MoneySource, QuickExpensePreset } 
 import { requireSupabase } from './supabase'
 
 export type DashboardData = {
+  today: string
   sources: MoneySource[]
   categories: ExpenseCategory[]
   presets: QuickExpensePreset[]
   bills: Bill[]
   expenses: Expense[]
+  monthlyMovements: Partial<Record<string, { incomeTotal: number; paidBillTotal: number }>>
 }
 
 // Llama a la API enviando el token de la sesión de Supabase.
@@ -40,6 +42,9 @@ export const updateBalance = (sourceId: string, amount: number) =>
 
 export const addExpense = (input: { label: string; amount: number; categoryId: string; presetId: string; sourceId: string }) =>
   request('/api/expenses', 'POST', input)
+
+export const addIncome = (input: { label: string; amount: number; sourceId: string }) =>
+  request('/api/incomes', 'POST', input)
 
 export const setBillPaid = (billId: string, paid: boolean) =>
   request('/api/bills', 'PATCH', { billId, paid })

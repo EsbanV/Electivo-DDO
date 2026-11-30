@@ -5,10 +5,11 @@ import { InfoTip } from './InfoTip'
 
 type QuickExpensePanelProps = {
   presets: QuickExpensePreset[]
+  disabled?: boolean
   onAdd: (expense: { label: string; amount: number; categoryId: string; presetId: string }) => Promise<void>
 }
 
-export function QuickExpensePanel({ presets, onAdd }: QuickExpensePanelProps) {
+export function QuickExpensePanel({ presets, disabled = false, onAdd }: QuickExpensePanelProps) {
   const [selectedId, setSelectedId] = useState('')
   const [amount, setAmount] = useState('')
   const [message, setMessage] = useState('')
@@ -78,9 +79,9 @@ export function QuickExpensePanel({ presets, onAdd }: QuickExpensePanelProps) {
             setMessage('')
           }}
           required
-          disabled={!selected || isSaving}
+          disabled={disabled || !selected || isSaving}
         />
-        <button className="button button-primary save-expense" type="submit" disabled={!selected || isSaving}>
+        <button className="button button-primary save-expense" type="submit" disabled={disabled || !selected || isSaving}>
           {isSaving ? 'Guardando…' : 'Guardar'}
         </button>
       </form>

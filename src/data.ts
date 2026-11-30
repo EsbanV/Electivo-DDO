@@ -51,19 +51,23 @@ export function formatShortDate(date: string) {
   return new Intl.DateTimeFormat('es-CL', {
     day: 'numeric',
     month: 'short',
-  }).format(new Date(date + 'T12:00:00'))
+    timeZone: 'UTC',
+  }).format(new Date(date + 'T00:00:00Z'))
 }
 
-export function formatCurrentMonth(date = new Date()) {
-  return new Intl.DateTimeFormat('es-CL', { month: 'long', year: 'numeric' }).format(date)
+export function formatCurrentMonth(date = dateInputValue()) {
+  return new Intl.DateTimeFormat('es-CL', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(date + 'T00:00:00Z'))
 }
 
-export function startOfMonth(date = new Date()) {
-  return new Date(date.getFullYear(), date.getMonth(), 1)
+const millisecondsPerDay = 86_400_000
+
+export function addCalendarDays(date: string, days: number) {
+  return new Date(Date.parse(date) + days * millisecondsPerDay).toISOString().slice(0, 10)
 }
 
-export function monthKey(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-01`
+export function calendarDaysBetween(from: string, to: string) {
+  return (Date.parse(to) - Date.parse(from)) / millisecondsPerDay
 }
 
 export function dateInputValue(date = new Date()) {

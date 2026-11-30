@@ -1,28 +1,21 @@
 import type { Bill, MoneySource } from '../data'
-import { formatCLP, formatShortDate } from '../data'
+import type { ReactNode } from 'react'
+import { addCalendarDays, calendarDaysBetween, dateInputValue, formatCLP, formatShortDate } from '../data'
 import { AnimatedAmount } from './AnimatedAmount'
 import { Icon } from './Icon'
 import { InfoTip } from './InfoTip'
 
 const DIAS_REGLA = 30
-const MS_POR_DIA = 24 * 60 * 60 * 1000
-
-function hoyAlMediodia() {
-  const hoy = new Date()
-  hoy.setHours(12, 0, 0, 0)
-  return hoy
-}
 
 // Regla de los próximos 30 días: una marca por día, empezando hoy.
 // Las marcas altas son vencimientos de cuentas de esta fuente.
-function ReglaDeDias({ bills }: { bills: Bill[] }) {
-  const hoy = hoyAlMediodia()
-
+function ReglaDeDias({ bills, today }: { bills: Bill[]; today: string }) {
   // Posición de cada cuenta en la regla (0 = hoy). Las atrasadas quedan en hoy.
   const cuentasPorDia = new Map<number, Bill>()
   for (const bill of bills) {
-    const dias = Math.round((Date.parse(bill.dueDate + 'T12:00:00') - hoy.getTime()) / MS_POR_DIA)
-    if (dias < DIAS_REGLA) cuentasPorDia.set(Math.max(dias, 0), bill)
+    const dias = Math.max(calendarDaysBetween(today, bill.dueDate), 0)
+    const cuenta = cuentasPorDia.get(dias)
+    if (dias < DIAS_REGLA && (!cuenta || cuenta.paid)) cuentasPorDia.set(dias, bill)
   }
 
   const proxima = bills
@@ -34,11 +27,12 @@ function ReglaDeDias({ bills }: { bills: Bill[] }) {
       <ol className="ruler" aria-label="Próximos 30 días con vencimientos">
         {Array.from({ length: DIAS_REGLA }, (_, dia) => {
           const bill = cuentasPorDia.get(dia)
-          const fecha = new Date(hoy.getTime() + dia * MS_POR_DIA)
+          const fecha = addCalendarDays(today, dia)
+          const diaDelMes = Number(fecha.slice(8, 10))
           const clases = ['tick', dia === 0 && 'today', bill && 'bill', bill?.paid && 'paid'].filter(Boolean).join(' ')
           return (
             <li className={clases} key={dia} style={{ '--i': dia } as React.CSSProperties} title={bill?.name}>
-              {(dia === 0 || bill) && <span className="tick-label">{dia === 0 ? 'hoy' : fecha.getDate() === 1 ? formatShortDate(fecha.toISOString().slice(0, 10)) : fecha.getDate()}</span>}
+              {(dia === 0 || bill) && <span className="tick-label">{dia === 0 ? 'hoy' : diaDelMes === 1 ? formatShortDate(fecha) : diaDelMes}</span>}
             </li>
           )
         })}
@@ -58,11 +52,19 @@ type BalancePanelProps = {
   index: number
   total: number
   reserved: number
+  registeredBalance?: number
+  expenseTotal: number
+  incomeTotal: number
+  today?: string
   onPrevious: () => void
   onNext: () => void
+  children?: ReactNode
 }
 
-export function BalancePanel({ source, bills, index, total, reserved, onPrevious, onNext }: BalancePanelProps) {
+export function BalancePanel({
+  source, bills, index, total, reserved, registeredBalance = source.balance, expenseTotal, incomeTotal,
+  today = dateInputValue(), onPrevious, onNext, children,
+}: BalancePanelProps) {
   const available = source.kind === 'bank' ? source.balance - reserved : source.balance
   const isBenefit = source.kind === 'benefit'
 
@@ -86,25 +88,34 @@ export function BalancePanel({ source, bills, index, total, reserved, onPrevious
       </div>
 
       <p className="balance-label">
-        {isBenefit ? 'Saldo del beneficio' : 'Libre después de tus cuentas'}
+        {isBenefit ? 'Saldo disponible del beneficio' : 'Libre después de tus cuentas'}
         <InfoTip text={isBenefit
           ? (source.restriction || 'Uso restringido') + '. No se considera para pagar cuentas.'
           : 'Tu saldo registrado menos las cuentas que aún no pagas. La regla de abajo muestra los próximos 30 días y cuándo vence cada cuenta.'} />
       </p>
       <p className="available-amount"><AnimatedAmount value={available} /></p>
 
-      <ReglaDeDias bills={bills} />
+      <ReglaDeDias bills={bills} today={today} />
 
-      <div className="balance-breakdown">
+      <dl className="balance-breakdown">
         <div>
-          <span className="breakdown-label">Saldo registrado</span>
-          <strong>{formatCLP(source.balance)}</strong>
+          <dt className="breakdown-label">Saldo registrado</dt>
+          <dd>{formatCLP(registeredBalance)}</dd>
         </div>
         <div>
-          <span className="breakdown-label">{isBenefit ? 'Uso permitido' : 'Cuentas pendientes'}</span>
-          <strong>{isBenefit ? 'Restringido' : formatCLP(reserved)}</strong>
+          <dt className="breakdown-label">{isBenefit ? 'Uso permitido' : 'Cuentas pendientes'}</dt>
+          <dd>{isBenefit ? 'Restringido' : formatCLP(reserved)}</dd>
         </div>
-      </div>
+        <div className="monthly-total-expenses">
+          <dt className="breakdown-label">Gasto del mes</dt>
+          <dd>−{formatCLP(expenseTotal)}</dd>
+        </div>
+        <div className="monthly-total-incomes">
+          <dt className="breakdown-label">Ingreso del mes</dt>
+          <dd>+{formatCLP(incomeTotal)}</dd>
+        </div>
+      </dl>
+      {children}
     </section>
   )
 }

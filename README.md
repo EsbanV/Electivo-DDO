@@ -11,7 +11,7 @@ Aplicación web para estudiantes universitarios que quieren distinguir sus saldo
 
 ## Desarrollo local
 
-El entorno local usa Supabase Auth y PostgreSQL en Docker. Al iniciar el stack, la CLI aplica la migración versionada `supabase/migrations/202611080001_initial_schema.sql`.
+El entorno local usa Supabase Auth y PostgreSQL en Docker. Al iniciar el stack, la CLI aplica las migraciones de `supabase/migrations/`.
 
 1. Abre Docker Desktop.
 2. En la raíz del repositorio ejecuta:
@@ -34,6 +34,7 @@ Comandos útiles:
 - `npm run supabase:status`: consulta URLs y estado de los servicios locales.
 - `npm run supabase:stop`: detiene Supabase local; conserva la base local.
 - `npm run supabase:reset`: borra y reconstruye **la base local**, aplicando las migraciones. No usar para restablecer una base remota.
+- `npx supabase test db`: ejecuta las pruebas de base de datos sobre la instancia local.
 
 ## Demo
 
@@ -66,10 +67,11 @@ Todas las rutas de datos exigen una sesión Supabase válida en `Authorization: 
 
 | Método | Ruta | Uso |
 | --- | --- | --- |
-| `GET` | `/api/dashboard` | Cargar fuentes, saldos, cuentas, categorías, atajos y gastos del mes actual. |
+| `GET` | `/api/dashboard` | Cargar fuentes, saldos, categorías, atajos, movimientos del mes en Chile y cuentas pendientes o próximas. |
 | `POST` | `/api/sources` | Crear cuenta o beneficio con saldo inicial. |
 | `POST` | `/api/balances` | Guardar una actualización de saldo. |
 | `POST` | `/api/expenses` | Registrar un gasto rápido. |
+| `POST` | `/api/incomes` | Registrar un ingreso de la fuente para el resumen mensual. |
 | `POST` | `/api/bills` | Crear una cuenta puntual o mensual. |
 | `PATCH` | `/api/bills` | Marcar una cuenta como pagada o pendiente (`billId` en el cuerpo). |
 | `GET` | `/api/health` | Comprobar que la API local responde. |

@@ -9,35 +9,45 @@ import { SpendingSummary } from './components/SpendingSummary'
 import {
   addBill,
   addExpense,
+  addIncome,
   addMoneySource,
   loadDashboard,
   setBillPaid,
   updateBalance,
 } from './lib/budget-api'
 import { isSupabaseConfigured, requireSupabase } from './lib/supabase'
-import { dateInputValue, formatCurrentMonth, type MoneySource } from './data'
+import { formatCurrentMonth, type MoneySource } from './data'
 import './App.css'
 
-type Dialog = 'source' | 'balance' | 'bill' | null
+type Dialog = 'source' | 'balance' | 'bill' | 'income' | null
 type DashboardData = Awaited<ReturnType<typeof loadDashboard>>
+
+const dialogTitles = {
+  source: 'Agregar cuenta o beneficio',
+  balance: 'Actualizar tu saldo',
+  bill: 'Agregar una cuenta',
+  income: 'Registrar ingreso',
+}
 
 function App() {
   const [userEmail, setUserEmail] = useState('')
   const [dashboard, setDashboard] = useState<DashboardData | null>(null)
   const [error, setError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  const [needsRefresh, setNeedsRefresh] = useState(false)
   const [selectedSourceId, setSelectedSourceId] = useState('')
   const [dialog, setDialog] = useState<Dialog>(null)
   const [balanceInput, setBalanceInput] = useState('')
   const [billName, setBillName] = useState('')
   const [billAmount, setBillAmount] = useState('')
-  const [billDate, setBillDate] = useState(dateInputValue())
+  const [billDate, setBillDate] = useState('')
   const [billFrequency, setBillFrequency] = useState<'monthly' | 'once'>('monthly')
   const [sourceName, setSourceName] = useState('')
   const [sourceKind, setSourceKind] = useState<'bank_account' | 'benefit'>('bank_account')
   const [sourceBalance, setSourceBalance] = useState('')
   const [sourceRestriction, setSourceRestriction] = useState('')
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const operationInProgress = useRef(false)
 
   // Al abrir la página: exige sesión y carga los datos del usuario.
   useEffect(() => {
@@ -63,25 +73,52 @@ function App() {
   const sourceIndex = sources.indexOf(selectedSource!)
   const bills = dashboard?.bills ?? []
   const sourceBills = selectedSource ? bills.filter((bill) => bill.sourceId === selectedSource.id) : []
+  const sourceExpenses = dashboard?.expenses.filter((expense) => expense.sourceId === selectedSource?.id) ?? []
+  const monthlyMovements = selectedSource ? dashboard?.monthlyMovements[selectedSource.id] : undefined
+  const paidBillTotal = monthlyMovements?.paidBillTotal ?? 0
+  const expenseTotal = sourceExpenses.reduce((sum, expense) => sum + expense.amount, paidBillTotal)
   const reserved = selectedSource?.canPayBills
     ? sourceBills.filter((bill) => !bill.paid).reduce((sum, bill) => sum + bill.amount, 0)
     : 0
-  const monthLabel = formatCurrentMonth()
+  const editsDisabled = isSaving || needsRefresh
 
-  // Ejecuta un cambio en el servidor y vuelve a cargar los datos.
-  // Devuelve true si salió bien.
-  async function save(action: () => Promise<unknown>) {
-    setError('')
+  async function refreshDashboard() {
+    try {
+      setDashboard(await loadDashboard())
+      setNeedsRefresh(false)
+    } catch {
+      setNeedsRefresh(true)
+    }
+  }
+
+  async function runOperation(operation: () => Promise<void>) {
+    if (operationInProgress.current) throw new Error('Espera a que termine la operación en curso.')
+    operationInProgress.current = true
     setIsSaving(true)
     try {
+      await operation()
+    } finally {
+      operationInProgress.current = false
+      setIsSaving(false)
+    }
+  }
+
+  async function save(action: () => Promise<unknown>) {
+    if (needsRefresh) throw new Error('Actualiza el resumen para continuar.')
+    setError('')
+    await runOperation(async () => {
       await action()
-      setDashboard(await loadDashboard())
+      await refreshDashboard()
+    })
+  }
+
+  async function saveForm(action: () => Promise<unknown>) {
+    try {
+      await save(action)
       return true
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo guardar el cambio.')
       return false
-    } finally {
-      setIsSaving(false)
     }
   }
 
@@ -97,7 +134,7 @@ function App() {
 
   async function submitSource(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const saved = await save(() => addMoneySource({
+    const saved = await saveForm(() => addMoneySource({
       name: sourceName,
       kind: sourceKind,
       balance: Number(sourceBalance),
@@ -114,13 +151,25 @@ function App() {
 
   async function submitBalance(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (selectedSource && await save(() => updateBalance(selectedSource.id, Number(balanceInput)))) setDialog(null)
+    if (selectedSource && await saveForm(() => updateBalance(selectedSource.id, Number(balanceInput)))) setDialog(null)
+  }
+
+  async function submitIncome(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedSource) return
+    const form = new FormData(event.currentTarget)
+    const saved = await saveForm(() => addIncome({
+      sourceId: selectedSource.id,
+      amount: Number(form.get('amount')),
+      label: String(form.get('label') ?? '').trim() || 'Ingreso',
+    }))
+    if (saved) setDialog(null)
   }
 
   async function submitBill(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!selectedSource) return
-    const saved = await save(() => addBill({
+    const saved = await saveForm(() => addBill({
       name: billName,
       amount: Number(billAmount),
       dueOn: billDate,
@@ -152,6 +201,8 @@ function App() {
     )
   }
 
+  const monthLabel = formatCurrentMonth(dashboard.today)
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -177,7 +228,7 @@ function App() {
             <p className="intro-copy">Lo que ya tiene destino, separado de lo que puedes usar.</p>
           </div>
           <div className="page-actions">
-            {selectedSource && <button type="button" className="button button-quiet" onClick={() => {
+            {selectedSource && <button type="button" className="button button-quiet" disabled={editsDisabled} onClick={() => {
               setSourceName('')
               setSourceBalance('')
               setSourceKind('bank_account')
@@ -186,7 +237,7 @@ function App() {
             }}>
               <Icon name="plus" size={17} /> Agregar fuente
             </button>}
-            <button type="button" className="button button-quiet" onClick={() => {
+            <button type="button" className="button button-quiet" disabled={editsDisabled} onClick={() => {
               if (selectedSource) {
                 setBalanceInput(String(selectedSource.balance))
                 setDialog('balance')
@@ -200,7 +251,17 @@ function App() {
           </div>
         </section>
 
-                {error && !dialog && <p className="dashboard-error" role="alert">{error}</p>}
+        {error && !dialog && <p className="dashboard-error" role="alert">{error}</p>}
+        {needsRefresh && (
+          <div className="dashboard-error dashboard-refresh">
+            <span role="status">El cambio se guardó. Actualiza el resumen para ver los datos nuevos.</span>
+            <button className="button button-quiet" type="button" disabled={isSaving} onClick={() => {
+              if (!operationInProgress.current) void runOperation(refreshDashboard)
+            }}>
+              {isSaving ? 'Actualizando…' : 'Actualizar resumen'}
+            </button>
+          </div>
+        )}
 
         <div className="dashboard-grid">
           {selectedSource ? (
@@ -211,25 +272,37 @@ function App() {
                 index={sourceIndex}
                 total={sources.length}
                 reserved={reserved}
+                expenseTotal={expenseTotal}
+                incomeTotal={monthlyMovements?.incomeTotal ?? 0}
+                today={dashboard.today}
                 onPrevious={() => setSelectedSourceId(sources[(sourceIndex - 1 + sources.length) % sources.length].id)}
                 onNext={() => setSelectedSourceId(sources[(sourceIndex + 1) % sources.length].id)}
-              />
+              >
+                <div className="balance-actions">
+                  <button className="button button-secondary" type="button" disabled={editsDisabled} onClick={() => setDialog('income')}>
+                    <Icon name="plus" size={16} /> Registrar ingreso
+                  </button>
+                </div>
+              </BalancePanel>
               <BillsPanel
                 key={selectedSource.id}
                 bills={bills}
                 source={selectedSource}
+                today={dashboard.today}
+                disabled={editsDisabled}
                 onAdd={() => {
-                  setBillDate(dateInputValue())
+                  setBillDate(dashboard.today)
                   setBillFrequency('monthly')
                   setDialog('bill')
                 }}
                 onTogglePaid={(id) => {
                   const bill = bills.find((item) => item.id === id)
-                  if (bill) void save(() => setBillPaid(id, !bill.paid))
+                  if (bill) void saveForm(() => setBillPaid(id, !bill.paid))
                 }}
               />
               <DailySpendingGuide
                 source={selectedSource}
+                today={dashboard.today}
                 available={selectedSource.kind === 'bank' ? selectedSource.balance - reserved : selectedSource.balance}
               />
             </>
@@ -240,7 +313,7 @@ function App() {
                 <h2>Agrega una cuenta o beneficio</h2>
                 <p>Ingresa el saldo manualmente. No conectamos con tu banco ni guardamos datos de tarjetas.</p>
               </div>
-              <button className="button button-primary" type="button" onClick={() => setDialog('source')}>
+              <button className="button button-primary" type="button" disabled={editsDisabled} onClick={() => setDialog('source')}>
                 <Icon name="plus" size={17} /> Agregar fuente
               </button>
             </section>
@@ -250,15 +323,15 @@ function App() {
             <>
               <QuickExpensePanel
                 presets={dashboard.presets}
-                onAdd={async (expense) => {
-                  if (!await save(() => addExpense({ ...expense, sourceId: selectedSource.id }))) throw new Error(error || 'No se pudo guardar el gasto.')
-                }}
+                disabled={editsDisabled}
+                onAdd={(expense) => save(() => addExpense({ ...expense, sourceId: selectedSource.id }))}
               />
               <SpendingSummary
                 key={selectedSource.id}
-                expenses={dashboard.expenses.filter((expense) => expense.sourceId === selectedSource.id)}
+                expenses={sourceExpenses}
                 categories={dashboard.categories}
                 monthLabel={selectedSource.name + ' · ' + monthLabel}
+                paidBillTotal={paidBillTotal}
               />
             </>
           )}
@@ -280,9 +353,7 @@ function App() {
         >
           <div className="modal-heading">
             <div>
-              <h2 id="dialog-title">
-                {dialog === 'bill' ? 'Agregar una cuenta' : dialog === 'source' ? 'Agregar cuenta o beneficio' : 'Actualizar tu saldo'}
-              </h2>
+              <h2 id="dialog-title">{dialogTitles[dialog]}</h2>
             </div>
             <button className="icon-button" type="button" onClick={closeDialog} aria-label="Cerrar">
               <Icon name="close" size={19} />
@@ -305,7 +376,17 @@ function App() {
                 <label>Restricción (opcional)<input value={sourceRestriction} onChange={(event) => setSourceRestriction(event.target.value)} placeholder="Ej. Solo alimentación" /></label>
               )}
               {error && <p className="dialog-message" role="alert">{error}</p>}
-              <button className="button button-primary modal-submit" type="submit" disabled={isSaving}>{isSaving ? 'Guardando…' : 'Guardar fuente'}</button>
+              <button className="button button-primary modal-submit" type="submit" disabled={editsDisabled}>{isSaving ? 'Guardando…' : 'Guardar fuente'}</button>
+            </form>
+          ) : dialog === 'income' ? (
+            <form className="modal-form" onSubmit={submitIncome}>
+              <label>Monto recibido
+                <span className="modal-input-wrap"><span aria-hidden="true">$</span><input autoFocus name="amount" type="number" min="1" max="99999999999999" step="1" required /></span>
+              </label>
+              <label>Motivo (opcional)<input name="label" maxLength={60} placeholder="Ej. Trabajo extra" /></label>
+              <p className="modal-note">Se sumará a los ingresos del mes de {selectedSource?.name}. Puedes registrar tu saldo actual en «Actualizar saldo».</p>
+              {error && <p className="dialog-message" role="alert">{error}</p>}
+              <button className="button button-primary modal-submit" type="submit" disabled={editsDisabled}>{isSaving ? 'Guardando…' : 'Guardar ingreso'}</button>
             </form>
           ) : dialog === 'bill' ? (
             <form className="modal-form" onSubmit={submitBill}>
@@ -322,7 +403,7 @@ function App() {
               </label>
               <p className="modal-note">Las cuentas mensuales se generarán para cada mes al abrir tu resumen.</p>
               {error && <p className="dialog-message" role="alert">{error}</p>}
-              <button className="button button-primary modal-submit" type="submit" disabled={isSaving}>{isSaving ? 'Guardando…' : 'Agregar cuenta'}</button>
+              <button className="button button-primary modal-submit" type="submit" disabled={editsDisabled}>{isSaving ? 'Guardando…' : 'Agregar cuenta'}</button>
             </form>
           ) : (
             <form className="modal-form" onSubmit={submitBalance}>
@@ -331,7 +412,7 @@ function App() {
               </label>
               <p className="modal-note">Se guardará un nuevo registro en tu historial de saldos.</p>
               {error && <p className="dialog-message" role="alert">{error}</p>}
-              <button className="button button-primary modal-submit" type="submit" disabled={isSaving}>{isSaving ? 'Guardando…' : 'Guardar saldo'}</button>
+              <button className="button button-primary modal-submit" type="submit" disabled={editsDisabled}>{isSaving ? 'Guardando…' : 'Guardar saldo'}</button>
             </form>
           )}
         </dialog>

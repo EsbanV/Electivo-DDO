@@ -1,17 +1,11 @@
 import type { Bill, MoneySource } from '../data'
 import { AnimatePresence, motion } from 'motion/react'
 import confetti from 'canvas-confetti'
-import { formatCLP, formatShortDate } from '../data'
+import { calendarDaysBetween, dateInputValue, formatCLP, formatShortDate } from '../data'
 import { useState } from 'react'
 import { Icon } from './Icon'
 import { InfoTip } from './InfoTip'
 import { Paginador } from './Paginador'
-
-// Una cuenta es urgente si vence en 3 días o menos (o ya venció).
-function venceEnPocosDias(dueDate: string) {
-  const dias = (Date.parse(dueDate + 'T12:00:00') - Date.now()) / (24 * 60 * 60 * 1000)
-  return dias <= 3
-}
 
 // Confeti desde el botón que se presionó, solo al marcar como pagada.
 function celebrar(boton: HTMLElement) {
@@ -33,11 +27,13 @@ type BillsPanelProps = {
   bills: Bill[]
   source: MoneySource
   monthLabel?: string
+  today?: string
+  disabled?: boolean
   onAdd: () => void
   onTogglePaid: (id: string) => void
 }
 
-export function BillsPanel({ bills, source, onAdd, onTogglePaid }: BillsPanelProps) {
+export function BillsPanel({ bills, source, today = dateInputValue(), disabled = false, onAdd, onTogglePaid }: BillsPanelProps) {
   const sourceBills = bills.filter((bill) => bill.sourceId === source.id)
   const pendingCount = sourceBills.filter((bill) => !bill.paid).length
   const sortedBills = [...sourceBills].sort((a, b) => a.dueDate.localeCompare(b.dueDate))
@@ -73,7 +69,7 @@ export function BillsPanel({ bills, source, onAdd, onTogglePaid }: BillsPanelPro
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: bill.paid ? 0.5 : 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className={'bill-row' + (bill.paid ? ' is-paid' : '') + (!bill.paid && venceEnPocosDias(bill.dueDate) ? ' is-soon' : '')} key={bill.id}>
+              className={'bill-row' + (bill.paid ? ' is-paid' : '') + (!bill.paid && calendarDaysBetween(today, bill.dueDate) <= 3 ? ' is-soon' : '')} key={bill.id}>
               <span className="bill-date">
                 <b>{Number(bill.dueDate.slice(8, 10))}</b>
                 <span>{formatShortDate(bill.dueDate).split(' ')[1]}</span>
@@ -81,7 +77,7 @@ export function BillsPanel({ bills, source, onAdd, onTogglePaid }: BillsPanelPro
               <div className="bill-copy">
                 <strong>{bill.name}</strong>
                 <span>
-                  {bill.paid ? 'Pagada' : 'Pendiente'} · {bill.frequency === 'monthly' ? 'Mensual' : 'Una vez'}
+                  {bill.paid ? 'Pagada' : bill.dueDate < today ? 'Vencida' : 'Pendiente'} · {bill.frequency === 'monthly' ? 'Mensual' : 'Una vez'}
                 </span>
               </div>
               <div className="bill-trailing">
@@ -89,6 +85,7 @@ export function BillsPanel({ bills, source, onAdd, onTogglePaid }: BillsPanelPro
                 <button
                   className="text-action"
                   type="button"
+                  disabled={disabled}
                   onClick={(event) => {
                     if (!bill.paid) celebrar(event.currentTarget)
                     onTogglePaid(bill.id)
@@ -107,7 +104,7 @@ export function BillsPanel({ bills, source, onAdd, onTogglePaid }: BillsPanelPro
 
       {!isBenefit && source.canPayBills && (
         <>
-          <button className="button button-secondary add-bill-button" type="button" onClick={onAdd}>
+          <button className="button button-secondary add-bill-button" type="button" onClick={onAdd} disabled={disabled}>
             <Icon name="plus" size={17} />
             Agregar cuenta
           </button>
