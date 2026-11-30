@@ -1,17 +1,12 @@
 import { useState, type FormEvent } from 'react'
+import type { MoneySourceInput } from '../data'
 
-export type MoneySourceInput = {
-  name: string
-  kind: 'bank_account' | 'benefit'
-  balance: number
-  restriction: string
-}
-
-export function MoneySourceForm({ onSubmit, error, disabled, isSaving }: {
+export function MoneySourceForm({ onSubmit, error, disabled, isSaving, autoFocus = true }: {
   onSubmit: (input: MoneySourceInput) => void
   error?: string
   disabled?: boolean
   isSaving?: boolean
+  autoFocus?: boolean
 }) {
   const [kind, setKind] = useState<MoneySourceInput['kind']>('bank_account')
   const [validationError, setValidationError] = useState('')
@@ -33,7 +28,7 @@ export function MoneySourceForm({ onSubmit, error, disabled, isSaving }: {
 
   return (
     <form className="modal-form" onSubmit={submit}>
-      <label>Nombre<input autoFocus name="name" maxLength={80} placeholder="Ej. Cuenta principal" required /></label>
+      <label>Nombre<input autoFocus={autoFocus} name="name" maxLength={80} placeholder={kind === 'benefit' ? 'Ej. Beneficio alimentación' : 'Ej. Cuenta principal'} required /></label>
       <label>Tipo de fuente
         <select name="kind" value={kind} onChange={(event) => setKind(event.target.value as MoneySourceInput['kind'])}>
           <option value="bank_account">Cuenta bancaria</option>

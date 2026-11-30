@@ -129,27 +129,7 @@
 .auth-form input::placeholder { color: #5d7191; }
 .auth-form input:focus { border-color: var(--accent); outline: none; box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35), 0 0 0 3px rgba(77, 224, 196, 0.2); }
 
-.password-field { position: relative; display: block; }
-.password-field input { padding-right: 88px; }
-.show-password {
-  position: absolute;
-  top: 50%;
-  right: 8px;
-  transform: translateY(-50%);
-  border: 0;
-  border-radius: 999px;
-  padding: 6px 12px;
-  background: transparent;
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.auth-notice, .auth-error { padding: 10px 14px; border-radius: 12px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
-.auth-notice { background: rgba(77, 224, 196, 0.1); color: var(--accent); }
-.auth-error { background: rgba(255, 155, 125, 0.1); color: var(--warm); }
-.auth-error code { font-size: 0.9em; }
+.auth-error { padding: 10px 14px; border-radius: 12px; background: rgba(255, 155, 125, 0.1); color: var(--warm); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 
 .auth-submit {
   display: inline-flex;
@@ -172,8 +152,6 @@
 .auth-submit:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .auth-footnote { margin-top: 16px; color: var(--muted); font-size: 13px; }
-.auth-footnote button { border: 0; padding: 2px 6px; background: none; color: var(--accent); font-weight: 600; cursor: pointer; }
-.auth-footnote button:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .auth-page a:focus-visible, .auth-page button:focus-visible, .auth-page input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 

@@ -1,0 +1,179 @@
+import { addCalendarDays, endOfCalendarMonth, type Bill, type Expense, type ExpenseCategory, type MoneySource, type MoneySourceInput, type QuickExpensePreset } from '../data'
+import type { DashboardData } from './budget-api'
+import { getLocalSession } from './local-session'
+
+type MovementInput = Pick<Expense, 'amount' | 'label' | 'sourceId'>
+type LocalIncome = MovementInput & { occurredAt: string }
+type Budget = {
+  sources: MoneySource[]
+  bills: Bill[]
+  expenses: Expense[]
+  incomes: LocalIncome[]
+  payments: Record<string, string>
+}
+
+const categories: ExpenseCategory[] = [
+  { id: 'small', name: 'Compras pequeñas', sortOrder: 0 },
+  { id: 'food', name: 'Colación', sortOrder: 1 },
+  { id: 'transport', name: 'Transporte', sortOrder: 2 },
+  { id: 'other', name: 'Otros', sortOrder: 3 },
+]
+const presets: QuickExpensePreset[] = [
+  { id: 'chocolate', label: 'Chocolate', categoryId: 'small', categoryName: 'Compras pequeñas' },
+  { id: 'drink', label: 'Bebida', categoryId: 'small', categoryName: 'Compras pequeñas' },
+  { id: 'snack', label: 'Colación', categoryId: 'food', categoryName: 'Colación' },
+  { id: 'transit', label: 'Transporte', categoryId: 'transport', categoryName: 'Transporte' },
+  { id: 'another', label: 'Otro gasto', categoryId: 'other', categoryName: 'Otros' },
+]
+const chileCalendar = new Intl.DateTimeFormat('es-CL', {
+  timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit',
+})
+
+function chileDate(date: Date) {
+  const parts = Object.fromEntries(chileCalendar.formatToParts(date).map(({ type, value }) => [type, value]))
+  return `${parts.year.padStart(4, '0')}-${parts.month}-${parts.day}`
+}
+
+function budgetKey() {
+  const session = getLocalSession()
+  if (!session) throw new Error('Inicia sesión para continuar.')
+  return 'saldo-claro.budget.v1:' + session.email
+}
+
+function readBudget(key: string): Budget {
+  const saved = localStorage.getItem(key)
+  return saved ? JSON.parse(saved) as Budget : { sources: [], bills: [], expenses: [], incomes: [], payments: {} }
+}
+
+async function updateBudget<T>(update: (budget: Budget) => T): Promise<T> {
+  const key = budgetKey()
+  function save() {
+    if (budgetKey() !== key) throw new Error('La sesión cambió. Vuelve a intentarlo.')
+    const budget = readBudget(key)
+    const result = update(budget)
+    localStorage.setItem(key, JSON.stringify(budget))
+    return result
+  }
+  return navigator.locks ? navigator.locks.request(key, save) : save()
+}
+
+function findSource(budget: Budget, sourceId: string) {
+  const source = budget.sources.find(({ id }) => id === sourceId)
+  if (!source) throw new Error('No encontramos esa fuente.')
+  return source
+}
+
+function checkAmount(amount: number, minimum = 1) {
+  if (!Number.isSafeInteger(amount) || amount < minimum || amount > 99_999_999_999_999) {
+    throw new Error('Ingresa un monto válido en pesos enteros.')
+  }
+}
+
+function billOccurrences(bills: Bill[], lastDueDate: string) {
+  return bills.flatMap((bill): Bill[] => {
+    if (bill.frequency === 'once') return bill.dueDate <= lastDueDate ? [bill] : []
+    const occurrences: Bill[] = []
+    const day = Number(bill.dueDate.slice(8))
+    for (let month = bill.dueDate.slice(0, 7) + '-01'; month <= lastDueDate;) {
+      const lastDay = endOfCalendarMonth(month)
+      const dueDate = addCalendarDays(month, Math.min(day, Number(lastDay.slice(8))) - 1)
+      if (dueDate <= lastDueDate) {
+        occurrences.push({ ...bill, id: dueDate === bill.dueDate ? bill.id : bill.id + ':' + dueDate, dueDate })
+      }
+      const nextMonth = addCalendarDays(lastDay, 1)
+      if (nextMonth <= month) break
+      month = nextMonth
+    }
+    return occurrences
+  })
+}
+
+function lastVisibleDueDate(today: string) {
+  const monthEnd = endOfCalendarMonth(today)
+  const windowEnd = addCalendarDays(today, 29)
+  return monthEnd > windowEnd ? monthEnd : windowEnd
+}
+
+export async function loadDashboard(): Promise<DashboardData> {
+  const budget = readBudget(budgetKey())
+  const today = chileDate(new Date())
+  const month = today.slice(0, 7)
+  const isThisMonth = (occurredAt: string) => chileDate(new Date(occurredAt)).startsWith(month)
+  const monthlyMovements: DashboardData['monthlyMovements'] = {}
+  const movementsFor = (sourceId: string) => monthlyMovements[sourceId] ??= { incomeTotal: 0, paidBillTotal: 0 }
+  for (const income of budget.incomes) {
+    if (isThisMonth(income.occurredAt)) movementsFor(income.sourceId).incomeTotal += income.amount
+  }
+
+  const bills = billOccurrences(budget.bills, lastVisibleDueDate(today)).flatMap((bill): Bill[] => {
+    const paidAt = budget.payments[bill.id]
+    if (!paidAt) return [bill]
+    const paidThisMonth = isThisMonth(paidAt)
+    if (paidThisMonth) movementsFor(bill.sourceId).paidBillTotal += bill.amount
+    return paidThisMonth || bill.dueDate >= month + '-01' ? [{ ...bill, paid: true }] : []
+  })
+
+  return {
+    today, sources: budget.sources, categories, presets, bills, monthlyMovements,
+    expenses: budget.expenses.filter((expense) => isThisMonth(expense.occurredAt)),
+  }
+}
+
+export function addMoneySource(input: MoneySourceInput) {
+  return updateBudget((budget) => {
+    checkAmount(input.balance, 0)
+    const id = crypto.randomUUID()
+    const isBenefit = input.kind === 'benefit'
+    budget.sources.push({
+      id, name: input.name, balance: input.balance, kind: isBenefit ? 'benefit' : 'bank',
+      canPayBills: !isBenefit, restriction: isBenefit ? input.restriction || undefined : undefined,
+    })
+    return id
+  })
+}
+
+export function updateBalance(sourceId: string, amount: number) {
+  return updateBudget((budget) => {
+    checkAmount(amount, 0)
+    findSource(budget, sourceId).balance = amount
+  })
+}
+
+export function addExpense(input: MovementInput & Pick<Expense, 'categoryId'>) {
+  return updateBudget((budget) => {
+    checkAmount(input.amount)
+    findSource(budget, input.sourceId)
+    budget.expenses.unshift({
+      id: crypto.randomUUID(), label: input.label, amount: input.amount, sourceId: input.sourceId,
+      categoryId: input.categoryId, occurredAt: new Date().toISOString(),
+    })
+  })
+}
+
+export function addIncome(input: MovementInput) {
+  return updateBudget((budget) => {
+    checkAmount(input.amount)
+    findSource(budget, input.sourceId)
+    budget.incomes.unshift({ ...input, occurredAt: new Date().toISOString() })
+  })
+}
+
+export function addBill(input: Omit<Bill, 'id' | 'paid' | 'dueDate'> & { dueOn: string }) {
+  return updateBudget((budget) => {
+    checkAmount(input.amount)
+    if (!input.name.trim()) throw new Error('Ingresa un nombre para la cuenta.')
+    if (!findSource(budget, input.sourceId).canPayBills) throw new Error('Este beneficio tiene un uso restringido.')
+    const { dueOn, ...bill } = input
+    budget.bills.push({ ...bill, name: bill.name.trim(), id: crypto.randomUUID(), dueDate: dueOn, paid: false })
+  })
+}
+
+export function setBillPaid(billId: string, paid: boolean) {
+  return updateBudget((budget) => {
+    const now = new Date()
+    const bills = billOccurrences(budget.bills, lastVisibleDueDate(chileDate(now)))
+    if (!bills.some(({ id }) => id === billId)) throw new Error('No encontramos esa cuenta.')
+    if (paid) budget.payments[billId] ??= now.toISOString()
+    else delete budget.payments[billId]
+  })
+}

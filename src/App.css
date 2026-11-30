@@ -436,9 +436,22 @@ h2 { font-family: var(--display); font-size: 16px; line-height: 1.2; letter-spac
   gap: 14px;
 }
 .connection-state p { max-width: 500px; color: var(--muted); }
-.connection-state code { padding: 2px 6px; border-radius: 6px; background: var(--raised); font-size: 0.9em; }
 
-.source-empty-state { display: flex; min-height: 220px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 14px; }
+.source-onboarding {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+  align-items: start;
+  gap: 28px;
+  max-width: 900px;
+  padding: clamp(20px, 4vw, 36px);
+}
+.source-onboarding h2 { margin: 12px 0 6px; font-size: clamp(20px, 3vw, 26px); }
+.source-onboarding p, .source-onboarding-types dd { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.source-onboarding-types { display: grid; gap: 12px; margin: 18px 0 0; }
+.source-onboarding-types dt { font-weight: 600; }
+.source-onboarding-types dd { margin: 2px 0 0; }
+.source-onboarding .dialog-message { color: var(--warm); }
 .dashboard-error { margin: 0 0 16px; padding: 10px 14px; border: 1px solid rgba(255, 155, 125, 0.3); border-radius: 12px; background: rgba(255, 155, 125, 0.1); color: var(--warm); font-size: 14px; }
 .dashboard-refresh { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 
@@ -494,6 +507,7 @@ h2 { font-family: var(--display); font-size: 16px; line-height: 1.2; letter-spac
 }
 
 @media (max-width: 600px) {
+  .source-onboarding { grid-template-columns: 1fr; gap: 20px; }
   .topbar, .main-content { width: calc(100% - 32px); }
   .user-email, .topbar nav { display: none; }
   .surface { padding: 20px 16px; }

@@ -5,36 +5,19 @@ Aplicación web para estudiantes universitarios que quieren distinguir sus saldo
 ## Tecnologías
 
 - **React + TypeScript + Vite:** interfaz multipágina.
-- **Vercel Functions:** endpoints del servidor en `api/`.
-- **Supabase Auth + PostgreSQL:** acceso y persistencia con políticas RLS.
-- **Docker Compose:** entorno de desarrollo local con API integrada.
+- **Almacenamiento del navegador:** acceso simulado por correo de prueba y persistencia del presupuesto en el dispositivo.
+- **Vercel:** alojamiento de la aplicación.
 
 ## Desarrollo local
 
-El entorno local usa Supabase Auth y PostgreSQL en Docker. Al iniciar el stack, la CLI aplica las migraciones de `supabase/migrations/`.
+En la raíz del repositorio ejecuta:
 
-1. Abre Docker Desktop.
-2. En la raíz del repositorio ejecuta:
+```sh
+npm install
+npm run dev
+```
 
-   ```powershell
-   npm install
-   npm run supabase:start
-   npm run supabase:env
-   docker compose up -d
-   ```
-
-3. Abre [http://localhost:5173/auth/](http://localhost:5173/auth/) para crear una cuenta e iniciar sesión. La confirmación de correo está desactivada en la instancia local.
-
-`supabase:env` escribe `.env.local` con la URL y la clave local, sin copiar la clave secreta que muestra la CLI. Ajusta por separado las variables de Preview y Production en Vercel para conectar el proyecto remoto.
-
-El servidor Vite ejecuta las mismas funciones de `api/` que se publican en Vercel. La ruta `http://localhost:5173/api/health` informa si la API está activa. No hay modo de inicio de sesión simulado ni almacenamiento de datos de prueba.
-
-Comandos útiles:
-
-- `npm run supabase:status`: consulta URLs y estado de los servicios locales.
-- `npm run supabase:stop`: detiene Supabase local; conserva la base local.
-- `npm run supabase:reset`: borra y reconstruye **la base local**, aplicando las migraciones. No usar para restablecer una base remota.
-- `npx supabase test db`: ejecuta las pruebas de base de datos sobre la instancia local.
+Abre [http://localhost:5173/auth/](http://localhost:5173/auth/) y usa un correo de prueba. En el primer acceso puedes crear una cuenta bancaria o un beneficio. Usa el mismo correo en ese navegador para recuperar tus registros.
 
 ## Demo
 
@@ -48,16 +31,15 @@ El demo está separado de la app real:
 
 ## Cómo leer el código
 
-1. `supabase/migrations/`: tablas y reglas de la base de datos (`docs/modelo-base-datos.md` lo explica).
-2. `api/`: un archivo por recurso; `api/_lib/http.ts` verifica la sesión y valida entradas.
-3. `src/lib/budget-api.ts`: funciones que llaman a la API desde el navegador.
-4. `src/App.tsx` y `src/components/`: pantalla principal y sus paneles.
-5. `src/pages/AuthPage.tsx`: acceso y registro.
+1. `src/pages/AuthPage.tsx` y `src/lib/local-session.ts`: acceso simulado.
+2. `src/App.tsx` y `src/components/`: onboarding, pantalla principal y paneles.
+3. `src/lib/local-budget.ts`: datos, movimientos y vencimientos en el navegador.
 
-## Variables de entorno
+## Integración con Supabase
 
-- `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`: inicializan Supabase Auth en el navegador.
-- `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`: conectan las funciones del servidor a Supabase. En Docker local, la URL del servidor usa `host.docker.internal` para alcanzar el stack del host.
+La integración de Supabase queda reservada para una próxima etapa. La versión con acceso simulado funciona sin variables de entorno. El repositorio conserva `api/`, `supabase/migrations/` y `docs/modelo-base-datos.md` como referencia.
+
+Para probar la API por separado, inicia el stack de Supabase con `npm run supabase:start` y configura `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` en `.env.local`. Vite sirve esas funciones en `/api/`; las pruebas de base de datos se ejecutan con `npx supabase test db`.
 
 Las claves publicables pueden usarse en el navegador; las políticas RLS limitan las operaciones a los datos del usuario autenticado. No configures claves `secret` o `service_role` en el navegador ni en este proyecto.
 

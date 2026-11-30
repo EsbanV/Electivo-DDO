@@ -3,14 +3,15 @@ import { BalancePanel } from '../components/BalancePanel'
 import { BillsPanel } from '../components/BillsPanel'
 import { DailySpendingGuide } from '../components/DailySpendingGuide'
 import { Icon } from '../components/Icon'
-import { MoneySourceEmptyState } from '../components/MoneySourceEmptyState'
-import { MoneySourceForm, type MoneySourceInput } from '../components/MoneySourceForm'
+import { MoneySourceForm } from '../components/MoneySourceForm'
+import { MoneySourceOnboarding } from '../components/MoneySourceOnboarding'
 import { QuickExpensePanel } from '../components/QuickExpensePanel'
 import { SpendingSummary } from '../components/SpendingSummary'
 import {
   addCalendarDays,
   calendarDaysBetween,
   dateInputValue,
+  endOfCalendarMonth,
   formatCLP,
   formatCurrentMonth,
   formatShortDate,
@@ -18,6 +19,7 @@ import {
   type Expense,
   type ExpenseCategory,
   type MoneySource,
+  type MoneySourceInput,
   type QuickExpensePreset,
 } from '../data'
 import { DemoBalanceDialog, type BalanceAction } from './DemoBalanceDialog'
@@ -28,15 +30,9 @@ import './DemoPage.css'
 
 // Fechas de vencimiento de ejemplo: cinco días repartidos entre hoy y el fin de este mes,
 // para que la demo muestre el mismo mes que el resto de la pantalla.
-function monthEnd(date: string) {
-  const end = new Date(date + 'T00:00:00Z')
-  end.setUTCMonth(end.getUTCMonth() + 1, 0)
-  return end.toISOString().slice(0, 10)
-}
-
 function sampleDates() {
   const today = dateInputValue()
-  const daysRemaining = calendarDaysBetween(today, monthEnd(today))
+  const daysRemaining = calendarDaysBetween(today, endOfCalendarMonth(today))
   return [1, 2, 3, 4, 5].map((part) => addCalendarDays(today, Math.round((daysRemaining * part) / 5)))
 }
 
@@ -122,7 +118,6 @@ export function DemoPage() {
   const [data, setData] = useState(initialDemoData)
   const [isSourceDialogOpen, setIsSourceDialogOpen] = useState(false)
   const sourceDialog = useRef<HTMLDialogElement>(null)
-  const addSourceTrigger = useRef<HTMLButtonElement>(null)
   const [balanceAction, setBalanceAction] = useState<BalanceAction | null>(null)
   const balanceTrigger = useRef<HTMLButtonElement>(null)
   const [message, setMessage] = useState('')
@@ -177,14 +172,12 @@ export function DemoPage() {
     setSelectedSourceIndex(data.sources.length)
     setMessage('Fuente agregada a la demo: ' + source.name + '.')
     closeSourceDialog()
-    if (!selectedSource) addSourceTrigger.current?.focus()
   }
 
   function startWithoutSources() {
     setSelectedSourceIndex(0)
     setData({ sources: [], bills: [], expenses: [], incomes: [] })
     setMessage('Así se ve el resumen al entrar por primera vez.')
-    addSourceTrigger.current?.focus()
   }
 
   function switchSource(direction: number) {
@@ -239,7 +232,7 @@ export function DemoPage() {
   }
 
   function addBill() {
-    const dueDate = monthEnd(today)
+    const dueDate = endOfCalendarMonth(today)
     setData((current) => ({
       ...current,
       bills: [...current.bills, {
@@ -304,9 +297,11 @@ export function DemoPage() {
             <h1 id="demo-title">Tu plata, con más claridad.</h1>
           </div>
           <div className="page-actions">
-            <button ref={addSourceTrigger} className="button button-primary" type="button" onClick={() => setIsSourceDialogOpen(true)}>
-              <Icon name="plus" size={17} /> {selectedSource ? 'Agregar fuente' : 'Agregar cuenta o beneficio'}
-            </button>
+            {selectedSource && (
+              <button className="button button-primary" type="button" onClick={() => setIsSourceDialogOpen(true)}>
+                <Icon name="plus" size={17} /> Agregar fuente
+              </button>
+            )}
             {selectedSource && <a className="button button-secondary" href="#detalle-movimientos">Ver movimientos</a>}
             <DemoDateControl today={today} simulated={simulatedDate !== null} onChange={changeDemoDate} />
             {selectedSource && (
@@ -383,7 +378,7 @@ export function DemoPage() {
             />
           </>
         ) : (
-          <MoneySourceEmptyState onAdd={() => setIsSourceDialogOpen(true)} />
+          <MoneySourceOnboarding onSubmit={addSource} />
         )}
 
         <footer className="page-footer demo-footer">

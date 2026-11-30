@@ -1,65 +1,40 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Icon } from '../components/Icon'
-import { isSupabaseConfigured, requireSupabase } from '../lib/supabase'
+import { getLocalSession, startLocalSession } from '../lib/local-session'
 import '../AuthPage.css'
 
 type AuthMode = 'login' | 'register'
 
 export function AuthPage() {
   const [mode, setMode] = useState<AuthMode>('login')
-  const [showPassword, setShowPassword] = useState(false)
-  const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
   const isRegister = mode === 'register'
 
   // Si ya hay una sesión abierta, pasa directo al resumen.
   useEffect(() => {
-    if (!isSupabaseConfigured) return
-    requireSupabase().auth.getSession().then(({ data }) => {
-      if (data.session) window.location.replace('/')
-    })
+    Promise.resolve().then(getLocalSession).then((session) => {
+      if (session) window.location.replace('/')
+    }).catch(() => setError('Habilita el almacenamiento del navegador para usar Saldo Claro.'))
   }, [])
 
-  async function submitAuth(event: FormEvent<HTMLFormElement>) {
+  function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setNotice('')
     setError('')
-    setIsSubmitting(true)
 
     try {
       const form = new FormData(event.currentTarget)
       const email = String(form.get('email'))
-      const password = String(form.get('password'))
-      const client = requireSupabase()
-
-      if (isRegister) {
-        const { data, error: signUpError } = await client.auth.signUp({
-          email,
-          password,
-          options: { data: { display_name: String(form.get('name')).trim() } },
-        })
-        if (signUpError) throw signUpError
-        if (data.session) window.location.assign('/')
-        else setNotice('Te enviamos un correo para confirmar tu cuenta. Después podrás iniciar sesión.')
-      } else {
-        const { error: signInError } = await client.auth.signInWithPassword({ email, password })
-        if (signInError) throw signInError
-        window.location.assign('/')
-      }
+      startLocalSession(email, isRegister ? String(form.get('name')) : undefined)
+      window.location.assign('/')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No pudimos completar el acceso. Inténtalo de nuevo.')
-    } finally {
-      setIsSubmitting(false)
     }
   }
 
   function changeMode(nextMode: AuthMode) {
     setMode(nextMode)
-    setNotice('')
     setError('')
-    setShowPassword(false)
   }
 
   return (
@@ -88,7 +63,7 @@ export function AuthPage() {
           <div className="auth-content">
             <div className="auth-connection-note">
               <span className="connection-dot" />
-              {isSupabaseConfigured ? 'Tus datos quedan separados por cuenta' : 'Conexión pendiente de configurar'}
+              Acceso simulado · sin contraseña
             </div>
 
             <div className="auth-switch" role="group" aria-label="Tipo de acceso">
@@ -113,8 +88,8 @@ export function AuthPage() {
             <h2 id="auth-title">{isRegister ? 'Crea tu cuenta' : 'Inicia sesión'}</h2>
             <p className="auth-intro">
               {isRegister
-                ? 'Un espacio simple para ordenar tu plata.'
-                : 'Vuelve a tu resumen y revisa qué cuentas vienen.'}
+                ? 'Crea un perfil de prueba para empezar a ordenar tu plata.'
+                : 'Ingresa un correo de prueba para abrir tu resumen.'}
             </p>
 
             <form className="auth-form" onSubmit={submitAuth}>
@@ -127,6 +102,7 @@ export function AuthPage() {
                     type="text"
                     autoComplete="name"
                     placeholder="Tu nombre"
+                    maxLength={80}
                     required
                   />
                 </label>
@@ -138,53 +114,20 @@ export function AuthPage() {
                   name="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="nombre@correo.cl"
+                  placeholder="nombre@example.com"
+                  maxLength={254}
                   required
                 />
               </label>
-              <label htmlFor="auth-password">
-                Contraseña
-                <span className="password-field">
-                  <input
-                    id="auth-password"
-                    name="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete={isRegister ? 'new-password' : 'current-password'}
-                    placeholder={isRegister ? 'Al menos 8 caracteres' : 'Escribe tu contraseña'}
-                    minLength={isRegister ? 8 : undefined}
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="show-password"
-                    onClick={() => setShowPassword((visible) => !visible)}
-                    aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                  >
-                    {showPassword ? 'Ocultar' : 'Mostrar'}
-                  </button>
-                </span>
-              </label>
-
-              {notice && <p className="auth-notice" role="status">{notice}</p>}
               {error && <p className="auth-error" role="alert">{error}</p>}
-              {!isSupabaseConfigured && (
-                <p className="auth-error" role="status">
-                  Para activar el acceso, configura <code>VITE_SUPABASE_URL</code> y <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> en <code>.env.local</code>.
-                </p>
-              )}
-              <button className="button button-primary auth-submit" type="submit" disabled={!isSupabaseConfigured || isSubmitting}>
-                {isSubmitting ? 'Conectando…' : isRegister ? 'Crear cuenta' : 'Iniciar sesión'}
+              <button className="button button-primary auth-submit" type="submit">
+                {isRegister ? 'Crear cuenta' : 'Iniciar sesión'}
                 <Icon name="arrow" size={16} />
               </button>
             </form>
 
             <p className="auth-footnote">
-              {isRegister
-                ? 'Usaremos tu correo para crear una sesión privada.'
-                : '¿Aún no tienes una cuenta?'}
-              {!isRegister && (
-                <button type="button" onClick={() => changeMode('register')}>Crear una</button>
-              )}
+              Los datos quedan en este navegador. Usa el mismo correo para volver a tu perfil.
             </p>
           </div>
         </section>

@@ -17,6 +17,13 @@ export type MoneySource = {
   restriction?: string
 }
 
+export type MoneySourceInput = {
+  name: string
+  kind: 'bank_account' | 'benefit'
+  balance: number
+  restriction: string
+}
+
 export type ExpenseCategory = {
   id: string
   name: string
@@ -64,6 +71,12 @@ const millisecondsPerDay = 86_400_000
 
 export function addCalendarDays(date: string, days: number) {
   return new Date(Date.parse(date) + days * millisecondsPerDay).toISOString().slice(0, 10)
+}
+
+export function endOfCalendarMonth(date: string) {
+  const end = new Date(date + 'T00:00:00Z')
+  end.setUTCMonth(end.getUTCMonth() + 1, 0)
+  return end.toISOString().slice(0, 10)
 }
 
 export function calendarDaysBetween(from: string, to: string) {

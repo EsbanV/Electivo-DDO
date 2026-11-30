@@ -4,8 +4,8 @@ import { BalancePanel } from './components/BalancePanel'
 import { BillsPanel } from './components/BillsPanel'
 import { DailySpendingGuide } from './components/DailySpendingGuide'
 import { Icon } from './components/Icon'
-import { MoneySourceEmptyState } from './components/MoneySourceEmptyState'
-import { MoneySourceForm, type MoneySourceInput } from './components/MoneySourceForm'
+import { MoneySourceForm } from './components/MoneySourceForm'
+import { MoneySourceOnboarding } from './components/MoneySourceOnboarding'
 import { QuickExpensePanel } from './components/QuickExpensePanel'
 import { SpendingSummary } from './components/SpendingSummary'
 import {
@@ -16,9 +16,9 @@ import {
   loadDashboard,
   setBillPaid,
   updateBalance,
-} from './lib/budget-api'
-import { isSupabaseConfigured, requireSupabase } from './lib/supabase'
-import { formatCurrentMonth, type MoneySource } from './data'
+} from './lib/local-budget'
+import { endLocalSession, getLocalSession } from './lib/local-session'
+import { formatCurrentMonth, type MoneySource, type MoneySourceInput } from './data'
 import './App.css'
 
 type Dialog = 'source' | 'balance' | 'bill' | 'income' | null
@@ -32,7 +32,7 @@ const dialogTitles = {
 }
 
 function App() {
-  const [userEmail, setUserEmail] = useState('')
+  const [profile, setProfile] = useState<ReturnType<typeof getLocalSession>>(null)
   const [dashboard, setDashboard] = useState<DashboardData | null>(null)
   const [error, setError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
@@ -47,17 +47,15 @@ function App() {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const operationInProgress = useRef(false)
 
-  // Al abrir la página: exige sesión y carga los datos del usuario.
   useEffect(() => {
-    if (!isSupabaseConfigured) return
-    requireSupabase().auth.getSession().then(async ({ data }) => {
-      if (!data.session) {
-        window.location.assign('/auth/')
+    Promise.resolve().then(getLocalSession).then(async (session) => {
+      if (!session) {
+        window.location.replace('/auth/')
         return
       }
-      setUserEmail(data.session.user.email ?? '')
+      setProfile(session)
       setDashboard(await loadDashboard())
-    }).catch((cause: Error) => setError(cause.message))
+    }).catch(() => setError('No pudimos leer tus datos en este navegador. Revisa si el almacenamiento está habilitado.'))
   }, [])
 
   useEffect(() => {
@@ -125,13 +123,14 @@ function App() {
     setError('')
   }
 
-  async function signOut() {
-    await requireSupabase().auth.signOut()
+  function signOut() {
+    endLocalSession()
     window.location.assign('/auth/')
   }
 
   async function submitSource(input: MoneySourceInput) {
-    if (await saveForm(() => addMoneySource({ ...input, canPayBills: input.kind === 'bank_account' }))) setDialog(null)
+    const saved = await saveForm(async () => setSelectedSourceId(await addMoneySource(input)))
+    if (saved) setDialog(null)
   }
 
   async function submitBalance(event: FormEvent<HTMLFormElement>) {
@@ -167,16 +166,6 @@ function App() {
     setDialog(null)
   }
 
-  if (!isSupabaseConfigured) {
-    return (
-      <main className="connection-state">
-        <span className="brand-mark"><Icon name="wallet" size={19} /></span>
-        <h1>Conecta la base de datos</h1>
-        <p>Configura la URL y la clave pública de tu proyecto Supabase en <code>.env.local</code>.</p>
-      </main>
-    )
-  }
-
   if (!dashboard) {
     return (
       <main className="connection-state">
@@ -199,7 +188,7 @@ function App() {
           <a className="nav-link active" href="#resumen" aria-current="page">Mi resumen</a>
         </nav>
         <div className="topbar-right">
-          <span className="user-email">{userEmail}</span>
+          <span className="user-email">{profile?.name || profile?.email}</span>
           <button className="button button-quiet auth-trigger" type="button" onClick={signOut}>
             Cerrar sesión
           </button>
@@ -212,25 +201,22 @@ function App() {
             <h1 id="page-title">{monthLabel.charAt(0).toLocaleUpperCase('es-CL') + monthLabel.slice(1)}</h1>
             <p className="intro-copy">Lo que ya tiene destino, separado de lo que puedes usar.</p>
           </div>
-          <div className="page-actions">
-            {selectedSource && <button type="button" className="button button-quiet" disabled={editsDisabled} onClick={() => setDialog('source')}>
-              <Icon name="plus" size={17} /> Agregar fuente
-            </button>}
-            <button type="button" className="button button-quiet" disabled={editsDisabled} onClick={() => {
-              if (selectedSource) {
+          {selectedSource && (
+            <div className="page-actions">
+              <button type="button" className="button button-quiet" disabled={editsDisabled} onClick={() => setDialog('source')}>
+                <Icon name="plus" size={17} /> Agregar fuente
+              </button>
+              <button type="button" className="button button-quiet" disabled={editsDisabled} onClick={() => {
                 setBalanceInput(String(selectedSource.balance))
                 setDialog('balance')
-              } else {
-                setDialog('source')
-              }
-            }}>
-              <Icon name="wallet" size={17} />
-              {selectedSource ? 'Actualizar saldo' : 'Agregar cuenta o beneficio'}
-            </button>
-          </div>
+              }}>
+                <Icon name="wallet" size={17} /> Actualizar saldo
+              </button>
+            </div>
+          )}
         </section>
 
-        {error && !dialog && <p className="dashboard-error" role="alert">{error}</p>}
+        {error && selectedSource && !dialog && <p className="dashboard-error" role="alert">{error}</p>}
         {needsRefresh && (
           <div className="dashboard-error dashboard-refresh">
             <span role="status">El cambio se guardó. Actualiza el resumen para ver los datos nuevos.</span>
@@ -286,7 +272,7 @@ function App() {
               />
             </>
           ) : (
-            <MoneySourceEmptyState onAdd={() => setDialog('source')} disabled={editsDisabled} />
+            <MoneySourceOnboarding name={profile?.name} onSubmit={submitSource} error={error} disabled={editsDisabled} isSaving={isSaving} />
           )}
 
           {selectedSource && (
@@ -309,7 +295,7 @@ function App() {
 
         <footer className="page-footer">
           <span className="footer-lock" aria-hidden="true">●</span>
-          Tus registros se guardan en tu cuenta y los ingresas tú.
+          Sesión simulada. Tus registros se guardan en este navegador.
         </footer>
       </main>
 
@@ -348,7 +334,7 @@ function App() {
               <label>Monto estimado
                 <span className="modal-input-wrap"><span>$</span><input type="number" min="1" step="1" value={billAmount} onChange={(event) => setBillAmount(event.target.value)} placeholder="0" required /></span>
               </label>
-              <label>Fecha de vencimiento<input type="date" value={billDate} onChange={(event) => setBillDate(event.target.value)} required /></label>
+              <label>Fecha de vencimiento<input type="date" value={billDate} onChange={(event) => setBillDate(event.target.value)} max="9999-12-31" required /></label>
               <label>Frecuencia
                 <select value={billFrequency} onChange={(event) => setBillFrequency(event.target.value as 'monthly' | 'once')}>
                   <option value="monthly">Se repite cada mes</option>
@@ -364,7 +350,7 @@ function App() {
               <label>Saldo registrado de esta fuente
                 <span className="modal-input-wrap"><span>$</span><input autoFocus type="number" min="0" step="1" value={balanceInput} onChange={(event) => setBalanceInput(event.target.value)} required /></span>
               </label>
-              <p className="modal-note">Se guardará un nuevo registro en tu historial de saldos.</p>
+              <p className="modal-note">Ingresa el saldo actual para recalcular tu disponible.</p>
               {error && <p className="dialog-message" role="alert">{error}</p>}
               <button className="button button-primary modal-submit" type="submit" disabled={editsDisabled}>{isSaving ? 'Guardando…' : 'Guardar saldo'}</button>
             </form>
