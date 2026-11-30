@@ -1,4 +1,4 @@
-import { json, readJson, requiredAmount, requiredText, withUser } from './_lib/http'
+import { json, readJson, requiredAmount, requiredText, withUser } from './_lib/http.js'
 
 export const POST = withUser(async (request, { db, user }) => {
   const body = await readJson(request)
