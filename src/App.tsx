@@ -4,6 +4,8 @@ import { BalancePanel } from './components/BalancePanel'
 import { BillsPanel } from './components/BillsPanel'
 import { DailySpendingGuide } from './components/DailySpendingGuide'
 import { Icon } from './components/Icon'
+import { MoneySourceEmptyState } from './components/MoneySourceEmptyState'
+import { MoneySourceForm, type MoneySourceInput } from './components/MoneySourceForm'
 import { QuickExpensePanel } from './components/QuickExpensePanel'
 import { SpendingSummary } from './components/SpendingSummary'
 import {
@@ -42,10 +44,6 @@ function App() {
   const [billAmount, setBillAmount] = useState('')
   const [billDate, setBillDate] = useState('')
   const [billFrequency, setBillFrequency] = useState<'monthly' | 'once'>('monthly')
-  const [sourceName, setSourceName] = useState('')
-  const [sourceKind, setSourceKind] = useState<'bank_account' | 'benefit'>('bank_account')
-  const [sourceBalance, setSourceBalance] = useState('')
-  const [sourceRestriction, setSourceRestriction] = useState('')
   const dialogRef = useRef<HTMLDialogElement>(null)
   const operationInProgress = useRef(false)
 
@@ -132,21 +130,8 @@ function App() {
     window.location.assign('/auth/')
   }
 
-  async function submitSource(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const saved = await saveForm(() => addMoneySource({
-      name: sourceName,
-      kind: sourceKind,
-      balance: Number(sourceBalance),
-      canPayBills: sourceKind === 'bank_account',
-      restriction: sourceRestriction,
-    }))
-    if (!saved) return
-    setSourceName('')
-    setSourceBalance('')
-    setSourceRestriction('')
-    setSourceKind('bank_account')
-    setDialog(null)
+  async function submitSource(input: MoneySourceInput) {
+    if (await saveForm(() => addMoneySource({ ...input, canPayBills: input.kind === 'bank_account' }))) setDialog(null)
   }
 
   async function submitBalance(event: FormEvent<HTMLFormElement>) {
@@ -228,13 +213,7 @@ function App() {
             <p className="intro-copy">Lo que ya tiene destino, separado de lo que puedes usar.</p>
           </div>
           <div className="page-actions">
-            {selectedSource && <button type="button" className="button button-quiet" disabled={editsDisabled} onClick={() => {
-              setSourceName('')
-              setSourceBalance('')
-              setSourceKind('bank_account')
-              setSourceRestriction('')
-              setDialog('source')
-            }}>
+            {selectedSource && <button type="button" className="button button-quiet" disabled={editsDisabled} onClick={() => setDialog('source')}>
               <Icon name="plus" size={17} /> Agregar fuente
             </button>}
             <button type="button" className="button button-quiet" disabled={editsDisabled} onClick={() => {
@@ -307,16 +286,7 @@ function App() {
               />
             </>
           ) : (
-            <section className="surface source-empty-state">
-              <span className="decorative-icon"><Icon name="wallet" size={21} /></span>
-              <div>
-                <h2>Agrega una cuenta o beneficio</h2>
-                <p>Ingresa el saldo manualmente. No conectamos con tu banco ni guardamos datos de tarjetas.</p>
-              </div>
-              <button className="button button-primary" type="button" disabled={editsDisabled} onClick={() => setDialog('source')}>
-                <Icon name="plus" size={17} /> Agregar fuente
-              </button>
-            </section>
+            <MoneySourceEmptyState onAdd={() => setDialog('source')} disabled={editsDisabled} />
           )}
 
           {selectedSource && (
@@ -361,23 +331,7 @@ function App() {
           </div>
 
           {dialog === 'source' ? (
-            <form className="modal-form" onSubmit={submitSource}>
-              <label>Nombre<input autoFocus value={sourceName} onChange={(event) => setSourceName(event.target.value)} placeholder="Ej. Cuenta principal" required /></label>
-              <label>Tipo de fuente
-                <select value={sourceKind} onChange={(event) => setSourceKind(event.target.value as 'bank_account' | 'benefit')}>
-                  <option value="bank_account">Cuenta bancaria</option>
-                  <option value="benefit">Beneficio</option>
-                </select>
-              </label>
-              <label>Saldo actual
-                <span className="modal-input-wrap"><span>$</span><input type="number" min="0" step="1" value={sourceBalance} onChange={(event) => setSourceBalance(event.target.value)} placeholder="0" required /></span>
-              </label>
-              {sourceKind === 'benefit' && (
-                <label>Restricción (opcional)<input value={sourceRestriction} onChange={(event) => setSourceRestriction(event.target.value)} placeholder="Ej. Solo alimentación" /></label>
-              )}
-              {error && <p className="dialog-message" role="alert">{error}</p>}
-              <button className="button button-primary modal-submit" type="submit" disabled={editsDisabled}>{isSaving ? 'Guardando…' : 'Guardar fuente'}</button>
-            </form>
+            <MoneySourceForm onSubmit={submitSource} error={error} disabled={editsDisabled} isSaving={isSaving} />
           ) : dialog === 'income' ? (
             <form className="modal-form" onSubmit={submitIncome}>
               <label>Monto recibido

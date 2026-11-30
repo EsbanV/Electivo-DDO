@@ -1,4 +1,5 @@
 .demo-topbar-actions { gap: 12px; }
+.demo-content .page-actions { flex-wrap: wrap; }
 .demo-status { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
 .demo-status span { width: 8px; height: 8px; border-radius: 50%; background: var(--sky); box-shadow: 0 0 8px var(--sky); }
 .demo-access-link { min-height: 36px; }

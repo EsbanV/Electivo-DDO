@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BalancePanel } from '../components/BalancePanel'
 import { BillsPanel } from '../components/BillsPanel'
 import { DailySpendingGuide } from '../components/DailySpendingGuide'
 import { Icon } from '../components/Icon'
+import { MoneySourceEmptyState } from '../components/MoneySourceEmptyState'
+import { MoneySourceForm, type MoneySourceInput } from '../components/MoneySourceForm'
 import { QuickExpensePanel } from '../components/QuickExpensePanel'
 import { SpendingSummary } from '../components/SpendingSummary'
 import {
@@ -118,13 +120,16 @@ function updateSourceBalance(sources: DemoSource[], sourceId: string, update: (b
 export function DemoPage() {
   const [selectedSourceIndex, setSelectedSourceIndex] = useState(0)
   const [data, setData] = useState(initialDemoData)
+  const [isSourceDialogOpen, setIsSourceDialogOpen] = useState(false)
+  const sourceDialog = useRef<HTMLDialogElement>(null)
+  const addSourceTrigger = useRef<HTMLButtonElement>(null)
   const [balanceAction, setBalanceAction] = useState<BalanceAction | null>(null)
   const balanceTrigger = useRef<HTMLButtonElement>(null)
   const [message, setMessage] = useState('')
   const [resetCounter, setResetCounter] = useState(0)
   const [simulatedDate, setSimulatedDate] = useState<string | null>(null)
-  const selectedSource = data.sources[selectedSourceIndex]
-  const sourceId = selectedSource.id
+  const selectedSource: DemoSource | undefined = data.sources[selectedSourceIndex]
+  const sourceId = selectedSource?.id ?? ''
   const sourceBills = data.bills.filter((bill) => bill.sourceId === sourceId)
   const reserved = sourceBills.filter((bill) => !bill.paid).reduce((sum, bill) => sum + bill.amount, 0)
   const today = simulatedDate ?? dateInputValue()
@@ -144,6 +149,43 @@ export function DemoPage() {
   const paidBillTotal = paidBills.filter((expense) => isThisMonth(expense.occurredAt)).reduce((sum, expense) => sum + expense.amount, 0)
   const expenseTotal = monthExpenses.reduce((sum, expense) => sum + expense.amount, paidBillTotal)
   const panelKey = `${sourceId}-${resetCounter}`
+
+  useEffect(() => {
+    if (!isSourceDialogOpen) return
+    const dialog = sourceDialog.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [isSourceDialogOpen])
+
+  function closeSourceDialog() {
+    sourceDialog.current?.close()
+    setIsSourceDialogOpen(false)
+  }
+
+  function addSource(input: MoneySourceInput) {
+    const isBenefit = input.kind === 'benefit'
+    const source: DemoSource = {
+      id: `demo-new-source-${data.sources.length}`,
+      name: input.name,
+      kind: isBenefit ? 'benefit' : 'bank',
+      balance: input.balance,
+      canPayBills: !isBenefit,
+      restriction: input.restriction || undefined,
+      registeredBalance: isBenefit ? input.balance : undefined,
+    }
+    setData((current) => ({ ...current, sources: [...current.sources, source] }))
+    setSelectedSourceIndex(data.sources.length)
+    setMessage('Fuente agregada a la demo: ' + source.name + '.')
+    closeSourceDialog()
+    if (!selectedSource) addSourceTrigger.current?.focus()
+  }
+
+  function startWithoutSources() {
+    setSelectedSourceIndex(0)
+    setData({ sources: [], bills: [], expenses: [], incomes: [] })
+    setMessage('Así se ve el resumen al entrar por primera vez.')
+    addSourceTrigger.current?.focus()
+  }
 
   function switchSource(direction: number) {
     setSelectedSourceIndex((index) => (index + direction + data.sources.length) % data.sources.length)
@@ -174,6 +216,7 @@ export function DemoPage() {
   }
 
   function confirmBalance(amount: number, label: string) {
+    if (!selectedSource) return
     if (balanceAction === 'adjust') {
       setData((current) => ({
         ...current,
@@ -209,7 +252,7 @@ export function DemoPage() {
 
   function toggleBillPaid(id: string) {
     const bill = sourceBills.find((item) => item.id === id)
-    if (!bill) return
+    if (!bill || !selectedSource) return
     const delta = bill.paid ? bill.amount : -bill.amount
     if (!Number.isSafeInteger(selectedSource.balance + delta)) {
       setMessage('Ajusta el saldo antes de cambiar el estado de la cuenta.')
@@ -227,7 +270,7 @@ export function DemoPage() {
   }
 
   async function addExpense({ label, amount, categoryId }: { label: string; amount: number; categoryId: string }) {
-    if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(selectedSource.balance - amount)) {
+    if (!selectedSource || !Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(selectedSource.balance - amount)) {
       throw new Error('Ingresa un monto válido en pesos enteros.')
     }
     const occurredAt = movementTimestamp(simulatedDate)
@@ -261,8 +304,14 @@ export function DemoPage() {
             <h1 id="demo-title">Tu plata, con más claridad.</h1>
           </div>
           <div className="page-actions">
-            <a className="button button-secondary" href="#detalle-movimientos">Ver movimientos</a>
+            <button ref={addSourceTrigger} className="button button-primary" type="button" onClick={() => setIsSourceDialogOpen(true)}>
+              <Icon name="plus" size={17} /> {selectedSource ? 'Agregar fuente' : 'Agregar cuenta o beneficio'}
+            </button>
+            {selectedSource && <a className="button button-secondary" href="#detalle-movimientos">Ver movimientos</a>}
             <DemoDateControl today={today} simulated={simulatedDate !== null} onChange={changeDemoDate} />
+            {selectedSource && (
+              <button className="button button-quiet" type="button" onClick={startWithoutSources}>Probar primer acceso</button>
+            )}
             <button className="button button-quiet demo-reset" type="button" onClick={resetDemo}>Restablecer demo</button>
           </div>
         </section>
@@ -273,70 +322,93 @@ export function DemoPage() {
         </div>
         {message && <p className="demo-feedback" role="status">{message}</p>}
 
-        <div className="dashboard-grid">
-          <BalancePanel
-            source={selectedSource}
-            bills={sourceBills}
-            index={selectedSourceIndex}
-            total={data.sources.length}
-            reserved={reserved}
-            registeredBalance={selectedSource.registeredBalance}
-            expenseTotal={expenseTotal}
-            incomeTotal={incomeTotal}
-            today={today}
-            onPrevious={() => switchSource(-1)}
-            onNext={() => switchSource(1)}
-          >
-            <div className="balance-actions">
-              <button className="button button-quiet" type="button" onClick={(event) => openBalance('adjust', event.currentTarget)}>
-                <Icon name="wallet" size={16} /> Ajustar saldo
-              </button>
-              <button className="button button-secondary" type="button" onClick={(event) => openBalance('income', event.currentTarget)}>
-                <Icon name="plus" size={16} /> Registrar ingreso
-              </button>
+        {selectedSource ? (
+          <>
+            <div className="dashboard-grid">
+              <BalancePanel
+                source={selectedSource}
+                bills={sourceBills}
+                index={selectedSourceIndex}
+                total={data.sources.length}
+                reserved={reserved}
+                registeredBalance={selectedSource.registeredBalance}
+                expenseTotal={expenseTotal}
+                incomeTotal={incomeTotal}
+                today={today}
+                onPrevious={() => switchSource(-1)}
+                onNext={() => switchSource(1)}
+              >
+                <div className="balance-actions">
+                  <button className="button button-quiet" type="button" onClick={(event) => openBalance('adjust', event.currentTarget)}>
+                    <Icon name="wallet" size={16} /> Ajustar saldo
+                  </button>
+                  <button className="button button-secondary" type="button" onClick={(event) => openBalance('income', event.currentTarget)}>
+                    <Icon name="plus" size={16} /> Registrar ingreso
+                  </button>
+                </div>
+              </BalancePanel>
+              <BillsPanel
+                key={`bills-${panelKey}`}
+                bills={sourceBills}
+                source={selectedSource}
+                today={today}
+                onAdd={addBill}
+                onTogglePaid={toggleBillPaid}
+              />
+              <DailySpendingGuide
+                source={selectedSource}
+                today={today}
+                available={selectedSource.balance - reserved}
+              />
+              <QuickExpensePanel
+                key={`quick-expense-${panelKey}`}
+                presets={presets}
+                onAdd={addExpense}
+              />
+              <SpendingSummary
+                key={`summary-${panelKey}`}
+                expenses={monthExpenses}
+                categories={categories}
+                monthLabel={selectedSource.name + ' · ' + formatCurrentMonth(today)}
+                paidBillTotal={paidBillTotal}
+              />
             </div>
-          </BalancePanel>
-          <BillsPanel
-            key={`bills-${panelKey}`}
-            bills={sourceBills}
-            source={selectedSource}
-            today={today}
-            onAdd={addBill}
-            onTogglePaid={toggleBillPaid}
-          />
-          <DailySpendingGuide
-            source={selectedSource}
-            today={today}
-            available={selectedSource.balance - reserved}
-          />
-          <QuickExpensePanel
-            key={`quick-expense-${panelKey}`}
-            presets={presets}
-            onAdd={addExpense}
-          />
-          <SpendingSummary
-            key={`summary-${panelKey}`}
-            expenses={monthExpenses}
-            categories={categories}
-            monthLabel={selectedSource.name + ' · ' + formatCurrentMonth(today)}
-            paidBillTotal={paidBillTotal}
-          />
-        </div>
 
-        <DemoMovementHistory
-          key={panelKey}
-          sourceName={selectedSource.name}
-          expenses={[...sourceExpenses, ...paidBills]}
-          incomes={sourceIncomes}
-          categories={[...categories, paidBillCategory]}
-        />
+            <DemoMovementHistory
+              key={panelKey}
+              sourceName={selectedSource.name}
+              expenses={[...sourceExpenses, ...paidBills]}
+              incomes={sourceIncomes}
+              categories={[...categories, paidBillCategory]}
+            />
+          </>
+        ) : (
+          <MoneySourceEmptyState onAdd={() => setIsSourceDialogOpen(true)} />
+        )}
 
         <footer className="page-footer demo-footer">
           <span className="footer-lock" aria-hidden="true">●</span>
           Valores de ejemplo. No representan información financiera real.
         </footer>
       </main>
-      {balanceAction && (
+      {isSourceDialogOpen && (
+        <dialog
+          ref={sourceDialog}
+          className="modal"
+          aria-labelledby="demo-source-title"
+          onCancel={(event) => { event.preventDefault(); closeSourceDialog() }}
+          onClick={(event) => { if (event.target === event.currentTarget) closeSourceDialog() }}
+        >
+          <div className="modal-heading">
+            <h2 id="demo-source-title">Agregar cuenta o beneficio</h2>
+            <button className="icon-button" type="button" onClick={closeSourceDialog} aria-label="Cerrar">
+              <Icon name="close" size={19} />
+            </button>
+          </div>
+          <MoneySourceForm onSubmit={addSource} />
+        </dialog>
+      )}
+      {balanceAction && selectedSource && (
         <DemoBalanceDialog action={balanceAction} source={selectedSource} onConfirm={confirmBalance} onClose={closeBalance} />
       )}
     </div>
