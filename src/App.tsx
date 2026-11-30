@@ -324,7 +324,7 @@ function App() {
                 <span className="modal-input-wrap"><span aria-hidden="true">$</span><input autoFocus name="amount" type="number" min="1" max="99999999999999" step="1" required /></span>
               </label>
               <label>Motivo (opcional)<input name="label" maxLength={60} placeholder="Ej. Trabajo extra" /></label>
-              <p className="modal-note">Se sumará a los ingresos del mes de {selectedSource?.name}. Puedes registrar tu saldo actual en «Actualizar saldo».</p>
+              <p className="modal-note">Se sumará al saldo registrado y a los ingresos del mes de {selectedSource?.name}.</p>
               {error && <p className="dialog-message" role="alert">{error}</p>}
               <button className="button button-primary modal-submit" type="submit" disabled={editsDisabled}>{isSaving ? 'Guardando…' : 'Guardar ingreso'}</button>
             </form>
@@ -348,7 +348,7 @@ function App() {
           ) : (
             <form className="modal-form" onSubmit={submitBalance}>
               <label>Saldo registrado de esta fuente
-                <span className="modal-input-wrap"><span>$</span><input autoFocus type="number" min="0" step="1" value={balanceInput} onChange={(event) => setBalanceInput(event.target.value)} required /></span>
+                <span className="modal-input-wrap"><span>$</span><input autoFocus type="number" min={Number.MIN_SAFE_INTEGER} max={Number.MAX_SAFE_INTEGER} step="1" value={balanceInput} onChange={(event) => setBalanceInput(event.target.value)} required /></span>
               </label>
               <p className="modal-note">Ingresa el saldo actual para recalcular tu disponible.</p>
               {error && <p className="dialog-message" role="alert">{error}</p>}

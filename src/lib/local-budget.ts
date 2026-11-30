@@ -4,12 +4,14 @@ import { getLocalSession } from './local-session'
 
 type MovementInput = Pick<Expense, 'amount' | 'label' | 'sourceId'>
 type LocalIncome = MovementInput & { occurredAt: string }
+// Los pagos antiguos guardaban solo la fecha y no registraban un descuento automático.
+type BillPayment = string | { paidAt: string }
 type Budget = {
   sources: MoneySource[]
   bills: Bill[]
   expenses: Expense[]
   incomes: LocalIncome[]
-  payments: Record<string, string>
+  payments: Record<string, BillPayment>
 }
 
 const categories: ExpenseCategory[] = [
@@ -69,6 +71,16 @@ function checkAmount(amount: number, minimum = 1) {
   }
 }
 
+function setRecordedBalance(source: MoneySource, amount: number) {
+  if (!Number.isSafeInteger(amount)) throw new Error('Ingresa un saldo válido en pesos enteros.')
+  source.balance = amount
+}
+
+function applyMovement(budget: Budget, sourceId: string, amount: number) {
+  const source = findSource(budget, sourceId)
+  setRecordedBalance(source, source.balance + amount)
+}
+
 function billOccurrences(bills: Bill[], lastDueDate: string) {
   return bills.flatMap((bill): Bill[] => {
     if (bill.frequency === 'once') return bill.dueDate <= lastDueDate ? [bill] : []
@@ -106,7 +118,8 @@ export async function loadDashboard(): Promise<DashboardData> {
   }
 
   const bills = billOccurrences(budget.bills, lastVisibleDueDate(today)).flatMap((bill): Bill[] => {
-    const paidAt = budget.payments[bill.id]
+    const payment = budget.payments[bill.id]
+    const paidAt = typeof payment === 'string' ? payment : payment?.paidAt
     if (!paidAt) return [bill]
     const paidThisMonth = isThisMonth(paidAt)
     if (paidThisMonth) movementsFor(bill.sourceId).paidBillTotal += bill.amount
@@ -134,15 +147,14 @@ export function addMoneySource(input: MoneySourceInput) {
 
 export function updateBalance(sourceId: string, amount: number) {
   return updateBudget((budget) => {
-    checkAmount(amount, 0)
-    findSource(budget, sourceId).balance = amount
+    setRecordedBalance(findSource(budget, sourceId), amount)
   })
 }
 
 export function addExpense(input: MovementInput & Pick<Expense, 'categoryId'>) {
   return updateBudget((budget) => {
     checkAmount(input.amount)
-    findSource(budget, input.sourceId)
+    applyMovement(budget, input.sourceId, -input.amount)
     budget.expenses.unshift({
       id: crypto.randomUUID(), label: input.label, amount: input.amount, sourceId: input.sourceId,
       categoryId: input.categoryId, occurredAt: new Date().toISOString(),
@@ -153,7 +165,7 @@ export function addExpense(input: MovementInput & Pick<Expense, 'categoryId'>) {
 export function addIncome(input: MovementInput) {
   return updateBudget((budget) => {
     checkAmount(input.amount)
-    findSource(budget, input.sourceId)
+    applyMovement(budget, input.sourceId, input.amount)
     budget.incomes.unshift({ ...input, occurredAt: new Date().toISOString() })
   })
 }
@@ -172,8 +184,17 @@ export function setBillPaid(billId: string, paid: boolean) {
   return updateBudget((budget) => {
     const now = new Date()
     const bills = billOccurrences(budget.bills, lastVisibleDueDate(chileDate(now)))
-    if (!bills.some(({ id }) => id === billId)) throw new Error('No encontramos esa cuenta.')
-    if (paid) budget.payments[billId] ??= now.toISOString()
-    else delete budget.payments[billId]
+    const bill = bills.find(({ id }) => id === billId)
+    if (!bill) throw new Error('No encontramos esa cuenta.')
+    const payment = budget.payments[billId]
+    if (paid === Boolean(payment)) return
+
+    if (paid) {
+      applyMovement(budget, bill.sourceId, -bill.amount)
+      budget.payments[billId] = { paidAt: now.toISOString() }
+    } else {
+      if (typeof payment === 'object') applyMovement(budget, bill.sourceId, bill.amount)
+      delete budget.payments[billId]
+    }
   })
 }

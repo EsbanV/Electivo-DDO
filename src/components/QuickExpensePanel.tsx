@@ -42,7 +42,7 @@ export function QuickExpensePanel({ presets, disabled = false, onAdd }: QuickExp
       <div className="section-heading">
         <div>
           <h2 id="quick-title">Anota un gasto</h2>
-          <InfoTip text="Registra un gasto en dos toques: elige qué fue y escribe el monto. Se suma a la cuenta o beneficio que tienes seleccionado arriba y se agrupa por categoría." />
+          <InfoTip text="Elige qué compraste e ingresa el monto. Se descuenta del saldo de la fuente seleccionada y se agrega a los gastos del mes." />
         </div>
       </div>
 

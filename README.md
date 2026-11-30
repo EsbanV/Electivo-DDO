@@ -19,6 +19,8 @@ npm run dev
 
 Abre [http://localhost:5173/auth/](http://localhost:5173/auth/) y usa un correo de prueba. En el primer acceso puedes crear una cuenta bancaria o un beneficio. Usa el mismo correo en ese navegador para recuperar tus registros.
 
+Los gastos nuevos se descuentan del saldo registrado de su fuente y los ingresos nuevos se suman. Al pagar una cuenta, su monto sale del saldo registrado y de las cuentas pendientes. Si deshaces un pago registrado con este cálculo, se devuelve el monto al saldo. El saldo que ya tenías guardado se usa como punto de partida.
+
 ## Demo
 
 La ruta [http://localhost:5173/demo/](http://localhost:5173/demo/) muestra una versión de muestra con datos ficticios, sin cuenta ni conexión a Supabase. Los cambios que se hacen en ella viven solo en la memoria del navegador y se pierden al recargar. Se llega desde el enlace "Ver demo" de la pantalla de acceso.

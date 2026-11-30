@@ -37,7 +37,7 @@ export function DailySpendingGuide({ available, source, today = dateInputValue()
           <h2 id="daily-guide-title">Para gastar cada día</h2>
           <InfoTip text={isBenefit
             ? 'Divide tu saldo disponible entre los días que quedan del mes. Considera la restricción: ' + (source.restriction || 'uso definido por el beneficio') + '.'
-            : 'Divide tu saldo libre entre los días que quedan del mes. Se calcula con el saldo ingresado menos las cuentas pendientes, así que actualiza el saldo cuando cambie.'} />
+            : 'Divide el saldo registrado menos las cuentas pendientes entre los días que quedan del mes.'} />
         </div>
       </div>
 

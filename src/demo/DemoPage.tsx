@@ -51,8 +51,7 @@ const initialSources: MoneySource[] = [
 ]
 
 type DemoBill = Bill & { paidAt?: string }
-type DemoSource = MoneySource & { registeredBalance?: number }
-type DemoData = { sources: DemoSource[]; bills: DemoBill[]; expenses: Expense[]; incomes: DemoIncome[] }
+type DemoData = { sources: MoneySource[]; bills: DemoBill[]; expenses: Expense[]; incomes: DemoIncome[] }
 
 const paidBillCategory = { id: 'demo-paid-bills', name: 'Cuentas pagadas', sortOrder: 6 }
 
@@ -100,16 +99,15 @@ function initialExpenses(): Expense[] {
 function initialDemoData(): DemoData {
   const expenses = initialExpenses()
   const sources = initialSources.map((source) => {
-    if (source.kind !== 'benefit') return source
     const spent = expenses
       .filter((expense) => expense.sourceId === source.id)
       .reduce((sum, expense) => sum + expense.amount, 0)
-    return { ...source, registeredBalance: source.balance, balance: source.balance - spent }
+    return { ...source, balance: source.balance - spent }
   })
   return { sources, bills: initialBills(), expenses, incomes: [] }
 }
 
-function updateSourceBalance(sources: DemoSource[], sourceId: string, update: (balance: number) => number) {
+function updateSourceBalance(sources: MoneySource[], sourceId: string, update: (balance: number) => number) {
   return sources.map((source) => source.id === sourceId ? { ...source, balance: update(source.balance) } : source)
 }
 
@@ -123,7 +121,7 @@ export function DemoPage() {
   const [message, setMessage] = useState('')
   const [resetCounter, setResetCounter] = useState(0)
   const [simulatedDate, setSimulatedDate] = useState<string | null>(null)
-  const selectedSource: DemoSource | undefined = data.sources[selectedSourceIndex]
+  const selectedSource: MoneySource | undefined = data.sources[selectedSourceIndex]
   const sourceId = selectedSource?.id ?? ''
   const sourceBills = data.bills.filter((bill) => bill.sourceId === sourceId)
   const reserved = sourceBills.filter((bill) => !bill.paid).reduce((sum, bill) => sum + bill.amount, 0)
@@ -159,14 +157,13 @@ export function DemoPage() {
 
   function addSource(input: MoneySourceInput) {
     const isBenefit = input.kind === 'benefit'
-    const source: DemoSource = {
+    const source: MoneySource = {
       id: `demo-new-source-${data.sources.length}`,
       name: input.name,
       kind: isBenefit ? 'benefit' : 'bank',
       balance: input.balance,
       canPayBills: !isBenefit,
       restriction: input.restriction || undefined,
-      registeredBalance: isBenefit ? input.balance : undefined,
     }
     setData((current) => ({ ...current, sources: [...current.sources, source] }))
     setSelectedSourceIndex(data.sources.length)
@@ -213,11 +210,7 @@ export function DemoPage() {
     if (balanceAction === 'adjust') {
       setData((current) => ({
         ...current,
-        sources: current.sources.map((source) => {
-          if (source.id !== sourceId) return source
-          if (source.kind === 'benefit') return { ...source, balance: amount, registeredBalance: amount }
-          return { ...source, balance: amount }
-        }),
+        sources: updateSourceBalance(current.sources, sourceId, () => amount),
       }))
       setMessage('Saldo ajustado a ' + formatCLP(amount) + '.')
       return
@@ -326,7 +319,6 @@ export function DemoPage() {
                 index={selectedSourceIndex}
                 total={data.sources.length}
                 reserved={reserved}
-                registeredBalance={selectedSource.registeredBalance}
                 expenseTotal={expenseTotal}
                 incomeTotal={incomeTotal}
                 today={today}

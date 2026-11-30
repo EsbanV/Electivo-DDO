@@ -52,7 +52,6 @@ type BalancePanelProps = {
   index: number
   total: number
   reserved: number
-  registeredBalance?: number
   expenseTotal: number
   incomeTotal: number
   today?: string
@@ -62,7 +61,7 @@ type BalancePanelProps = {
 }
 
 export function BalancePanel({
-  source, bills, index, total, reserved, registeredBalance = source.balance, expenseTotal, incomeTotal,
+  source, bills, index, total, reserved, expenseTotal, incomeTotal,
   today = dateInputValue(), onPrevious, onNext, children,
 }: BalancePanelProps) {
   const available = source.kind === 'bank' ? source.balance - reserved : source.balance
@@ -100,7 +99,7 @@ export function BalancePanel({
       <dl className="balance-breakdown">
         <div>
           <dt className="breakdown-label">Saldo registrado</dt>
-          <dd>{formatCLP(registeredBalance)}</dd>
+          <dd>{formatCLP(source.balance)}</dd>
         </div>
         <div>
           <dt className="breakdown-label">{isBenefit ? 'Uso permitido' : 'Cuentas pendientes'}</dt>
