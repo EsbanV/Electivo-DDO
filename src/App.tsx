@@ -3,9 +3,9 @@ import type { FormEvent } from 'react'
 import { BalancePanel } from './components/BalancePanel'
 import { BillsPanel } from './components/BillsPanel'
 import { DailySpendingGuide } from './components/DailySpendingGuide'
+import { FirstAccessOnboarding } from './components/FirstAccessOnboarding'
 import { Icon } from './components/Icon'
 import { MoneySourceForm } from './components/MoneySourceForm'
-import { MoneySourceOnboarding } from './components/MoneySourceOnboarding'
 import { QuickExpensePanel } from './components/QuickExpensePanel'
 import { SpendingSummary } from './components/SpendingSummary'
 import {
@@ -125,7 +125,7 @@ function App() {
 
   function signOut() {
     endLocalSession()
-    window.location.assign('/auth/')
+    window.location.replace('/auth/')
   }
 
   async function submitSource(input: MoneySourceInput) {
@@ -272,7 +272,7 @@ function App() {
               />
             </>
           ) : (
-            <MoneySourceOnboarding name={profile?.name} onSubmit={submitSource} error={error} disabled={editsDisabled} isSaving={isSaving} />
+            <FirstAccessOnboarding name={profile?.name} onSubmit={submitSource} error={error} disabled={editsDisabled} isSaving={isSaving} />
           )}
 
           {selectedSource && (
@@ -295,7 +295,7 @@ function App() {
 
         <footer className="page-footer">
           <span className="footer-lock" aria-hidden="true">●</span>
-          Sesión simulada. Tus registros se guardan en este navegador.
+          Sesión simulada. Tus registros se conservan mientras esta sesión esté abierta.
         </footer>
       </main>
 

@@ -1,6 +1,6 @@
 import { addCalendarDays, endOfCalendarMonth, type Bill, type Expense, type ExpenseCategory, type MoneySource, type MoneySourceInput, type QuickExpensePreset } from '../data'
 import type { DashboardData } from './budget-api'
-import { getLocalSession } from './local-session'
+import { getLocalSession, sessionBudgetKey } from './local-session'
 
 type MovementInput = Pick<Expense, 'amount' | 'label' | 'sourceId'>
 type LocalIncome = MovementInput & { occurredAt: string }
@@ -36,27 +36,29 @@ function chileDate(date: Date) {
   return `${parts.year.padStart(4, '0')}-${parts.month}-${parts.day}`
 }
 
-function budgetKey() {
+function budgetLocation() {
   const session = getLocalSession()
   if (!session) throw new Error('Inicia sesión para continuar.')
-  return 'saldo-claro.budget.v1:' + session.email
+  return session.runId
+    ? { storage: sessionStorage, key: sessionBudgetKey(session.runId) }
+    : { storage: localStorage, key: 'saldo-claro.budget.v1:' + session.email }
 }
 
-function readBudget(key: string): Budget {
-  const saved = localStorage.getItem(key)
+function readBudget({ storage, key }: ReturnType<typeof budgetLocation>): Budget {
+  const saved = storage.getItem(key)
   return saved ? JSON.parse(saved) as Budget : { sources: [], bills: [], expenses: [], incomes: [], payments: {} }
 }
 
 async function updateBudget<T>(update: (budget: Budget) => T): Promise<T> {
-  const key = budgetKey()
+  const location = budgetLocation()
   function save() {
-    if (budgetKey() !== key) throw new Error('La sesión cambió. Vuelve a intentarlo.')
-    const budget = readBudget(key)
+    if (budgetLocation().key !== location.key) throw new Error('La sesión cambió. Vuelve a intentarlo.')
+    const budget = readBudget(location)
     const result = update(budget)
-    localStorage.setItem(key, JSON.stringify(budget))
+    location.storage.setItem(location.key, JSON.stringify(budget))
     return result
   }
-  return navigator.locks ? navigator.locks.request(key, save) : save()
+  return navigator.locks ? navigator.locks.request(location.key, save) : save()
 }
 
 function findSource(budget: Budget, sourceId: string) {
@@ -107,7 +109,7 @@ function lastVisibleDueDate(today: string) {
 }
 
 export async function loadDashboard(): Promise<DashboardData> {
-  const budget = readBudget(budgetKey())
+  const budget = readBudget(budgetLocation())
   const today = chileDate(new Date())
   const month = today.slice(0, 7)
   const isThisMonth = (occurredAt: string) => chileDate(new Date(occurredAt)).startsWith(month)

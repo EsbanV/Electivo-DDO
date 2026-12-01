@@ -5,7 +5,7 @@ Aplicación web para estudiantes universitarios que quieren distinguir sus saldo
 ## Tecnologías
 
 - **React + TypeScript + Vite:** interfaz multipágina.
-- **Almacenamiento del navegador:** acceso simulado por correo de prueba y persistencia del presupuesto en el dispositivo.
+- **Almacenamiento del navegador:** acceso simulado por correo de prueba y presupuesto temporal por sesión.
 - **Vercel:** alojamiento de la aplicación.
 
 ## Desarrollo local
@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Abre [http://localhost:5173/auth/](http://localhost:5173/auth/) y usa un correo de prueba. En el primer acceso puedes crear una cuenta bancaria o un beneficio. Usa el mismo correo en ese navegador para recuperar tus registros.
+Abre [http://localhost:5173/auth/](http://localhost:5173/auth/) y usa un correo de prueba. Cada inicio de sesión o registro comienza con el onboarding para crear una cuenta bancaria o un beneficio. Los datos se mantienen al recargar la pestaña durante la sesión. Después de cerrar sesión, el siguiente acceso empieza con un resumen vacío.
 
 Los gastos nuevos se descuentan del saldo registrado de su fuente y los ingresos nuevos se suman. Al pagar una cuenta, su monto sale del saldo registrado y de las cuentas pendientes. Si deshaces un pago registrado con este cálculo, se devuelve el monto al saldo. El saldo que ya tenías guardado se usa como punto de partida.
 

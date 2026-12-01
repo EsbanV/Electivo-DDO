@@ -26,7 +26,7 @@ export function AuthPage() {
       const form = new FormData(event.currentTarget)
       const email = String(form.get('email'))
       startLocalSession(email, isRegister ? String(form.get('name')) : undefined)
-      window.location.assign('/')
+      window.location.replace('/')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No pudimos completar el acceso. Inténtalo de nuevo.')
     }
@@ -127,7 +127,7 @@ export function AuthPage() {
             </form>
 
             <p className="auth-footnote">
-              Los datos quedan en este navegador. Usa el mismo correo para volver a tu perfil.
+              Cada acceso comienza con un resumen vacío. Las fuentes que guardes se mantienen al recargar durante la sesión.
             </p>
           </div>
         </section>

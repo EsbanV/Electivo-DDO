@@ -1,16 +1,18 @@
 import { useState, type FormEvent } from 'react'
 import type { MoneySourceInput } from '../data'
 
-export function MoneySourceForm({ onSubmit, error, disabled, isSaving, autoFocus = true }: {
+export function MoneySourceForm({ onSubmit, error, disabled, isSaving, autoFocus = true, fixedKind }: {
   onSubmit: (input: MoneySourceInput) => void
   error?: string
   disabled?: boolean
   isSaving?: boolean
   autoFocus?: boolean
+  fixedKind?: MoneySourceInput['kind']
 }) {
-  const [kind, setKind] = useState<MoneySourceInput['kind']>('bank_account')
+  const [selectedKind, setKind] = useState<MoneySourceInput['kind']>('bank_account')
   const [validationError, setValidationError] = useState('')
   const message = validationError || error
+  const kind = fixedKind ?? selectedKind
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -29,12 +31,14 @@ export function MoneySourceForm({ onSubmit, error, disabled, isSaving, autoFocus
   return (
     <form className="modal-form" onSubmit={submit}>
       <label>Nombre<input autoFocus={autoFocus} name="name" maxLength={80} placeholder={kind === 'benefit' ? 'Ej. Beneficio alimentación' : 'Ej. Cuenta principal'} required /></label>
-      <label>Tipo de fuente
-        <select name="kind" value={kind} onChange={(event) => setKind(event.target.value as MoneySourceInput['kind'])}>
-          <option value="bank_account">Cuenta bancaria</option>
-          <option value="benefit">Beneficio</option>
-        </select>
-      </label>
+      {!fixedKind && (
+        <label>Tipo de fuente
+          <select name="kind" value={kind} onChange={(event) => setKind(event.target.value as MoneySourceInput['kind'])}>
+            <option value="bank_account">Cuenta bancaria</option>
+            <option value="benefit">Beneficio</option>
+          </select>
+        </label>
+      )}
       <label>Saldo actual
         <span className="modal-input-wrap"><span aria-hidden="true">$</span><input name="balance" type="number" min="0" max="99999999999999" step="1" placeholder="0" required /></span>
       </label>
